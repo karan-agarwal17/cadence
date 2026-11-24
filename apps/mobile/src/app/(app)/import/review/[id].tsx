@@ -1,6 +1,15 @@
 import {
   addDays,
+  calendarCoverage,
   confirmDraft,
+  mergeCalendar,
+  removeCalendar,
+  removeWorkout,
+  resolveMatch,
+  setBlockIterations,
+  updateStep,
+  type ImportedWorkout,
+  type ParsedCalendar,
   PLAN_GOAL_LABELS,
   reviewProblems,
   setPlanStart,
@@ -13,7 +22,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserId } from '@/lib/auth';
@@ -21,7 +30,8 @@ import { useChangeBus, useDb } from '@/lib/db/provider';
 import { discardDraft, getDraft, savePlan, updateDraftReview } from '@/lib/db/repo';
 import { fullDate, shortDate } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { ReviewRow } from '@/features/review-row';
+import { CalendarError, fetchCalendar, forgetCalendarUrl, getSavedCalendarUrl, pickCalendarFile, redactUrl, saveCalendarUrl } from '@/lib/import/calendar';
+import { ReviewRow, type ReviewRowActions } from '@/features/review-row';
 import { Banner, Button, Card, Field, Icon, Section, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
 import { radius, space, useColors } from '@/ui/theme';
@@ -49,6 +59,7 @@ export default function ReviewImport() {
   const [missing, setMissing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [activate, setActivate] = useState(true);
 
   // Load once; after that local state is the source and every change is written through.
   useEffect(() => {
@@ -139,12 +150,12 @@ export default function ReviewImport() {
     if (!result.ok) return;
     setSaving(true);
     try {
-      await savePlan(db, bus, userId, id, result.plan);
+      await savePlan(db, bus, userId, id, result.plan, { activate });
       // Best effort: record on the server that this import was confirmed.
       void supabase.from('plan_imports').update({ status: 'confirmed', updated_at: new Date().toISOString() }).eq('id', id);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.dismissAll();
-      router.navigate('/plan');
+      router.navigate(activate ? '/plan' : '/profile');
     } catch (e) {
       setSaving(false);
       Alert.alert('Could not save the plan', e instanceof Error ? e.message : String(e));
@@ -165,6 +176,42 @@ export default function ReviewImport() {
       },
     ]);
   };
+
+  const applyCalendar = (parsed: ParsedCalendar, label: string) => {
+    const nextDraft = mergeCalendar(draft, parsed, { label });
+    // Structures changed, so every session needs checking again.
+    const nextVerified = new Set<string>();
+    setDraft(nextDraft);
+    setVerified(nextVerified);
+    persist({ draft: nextDraft, verified: nextVerified });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const dropCalendar = () => {
+    const nextDraft = removeCalendar(draft);
+    const nextVerified = new Set<string>();
+    setDraft(nextDraft);
+    setVerified(nextVerified);
+    persist({ draft: nextDraft, verified: nextVerified });
+  };
+
+  const mutate = (key: string, next: ImportDraft) => {
+    const nextVerified = new Set(verified);
+    nextVerified.delete(key);
+    setDraft(next);
+    setVerified(nextVerified);
+    persist({ draft: next, verified: nextVerified });
+  };
+
+  const actionsFor = (x: ImportedWorkout): ReviewRowActions => ({
+    onToggleExpanded: () => setExpanded(expanded === x.key ? null : x.key),
+    onToggleVerified: () => toggleVerified(x.key),
+    onChange: (patch) => editWorkout(x.key, patch),
+    onEditStep: (path, patch) => mutate(x.key, updateStep(draft, x.key, path, patch)),
+    onIterations: (block, n) => mutate(x.key, setBlockIterations(draft, x.key, block, n)),
+    onResolve: (candidate) => mutate(x.key, resolveMatch(draft, x.key, candidate)),
+    onRemove: () => mutate(x.key, removeWorkout(draft, x.key)),
+  });
 
   const total = draft.workouts.length;
   const checked = draft.workouts.filter((w) => verified.has(w.key)).length;
@@ -239,6 +286,14 @@ export default function ReviewImport() {
           </Section>
         ) : null}
 
+        <CalendarSection
+          draft={draft}
+          userId={userId}
+          disabled={!draft.plan.startDate}
+          onApply={applyCalendar}
+          onRemove={dropCalendar}
+        />
+
         {notes.length > 0 ? (
           <Section
             title={`Import notes · ${notes.length}`}
@@ -282,9 +337,7 @@ export default function ReviewImport() {
                   verified={verified.has(x.key)}
                   problems={problemsByKey.get(x.key) ?? []}
                   expanded={expanded === x.key}
-                  onToggleExpanded={() => setExpanded(expanded === x.key ? null : x.key)}
-                  onToggleVerified={() => toggleVerified(x.key)}
-                  onChange={(patch) => editWorkout(x.key, patch)}
+                  {...actionsFor(x)}
                 />
               ))}
               {w.workouts.length === 0 ? (
@@ -312,9 +365,7 @@ export default function ReviewImport() {
                     verified={verified.has(x.key)}
                     problems={problemsByKey.get(x.key) ?? []}
                     expanded={expanded === x.key}
-                    onToggleExpanded={() => setExpanded(expanded === x.key ? null : x.key)}
-                    onToggleVerified={() => toggleVerified(x.key)}
-                    onChange={(patch) => editWorkout(x.key, patch)}
+                    {...actionsFor(x)}
                   />
                 ))}
             </View>
@@ -334,6 +385,12 @@ export default function ReviewImport() {
             </Text>
           ) : null}
         </View>
+        <View style={styles.activateRow}>
+          <Text variant="label" tone="muted">
+            Show on Today (make active)
+          </Text>
+          <Switch value={activate} onValueChange={setActivate} />
+        </View>
         <Button
           title={problems.length === 0 ? 'Save plan' : `Check ${total - checked} more to save`}
           disabled={problems.length > 0}
@@ -343,6 +400,165 @@ export default function ReviewImport() {
       </View>
     </View>
   );
+}
+
+function CalendarSection({
+  draft,
+  userId,
+  disabled,
+  onApply,
+  onRemove,
+}: {
+  draft: ImportDraft;
+  userId: string;
+  disabled: boolean;
+  onApply: (parsed: ParsedCalendar, label: string) => void;
+  onRemove: () => void;
+}) {
+  const [mode, setMode] = useState<'idle' | 'link'>('idle');
+  const [link, setLink] = useState('');
+  const [remember, setRemember] = useState(true);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getSavedCalendarUrl(userId).then(setSaved);
+  }, [userId]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof CalendarError ? e.message : 'The calendar could not be read.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fromFile = () =>
+    run(async () => {
+      const r = await pickCalendarFile();
+      if (r) onApply(r.parsed, r.label);
+    });
+
+  const fromLink = (url: string, store: boolean) =>
+    run(async () => {
+      const r = await fetchCalendar(url);
+      if (store) {
+        await saveCalendarUrl(userId, url.trim());
+        setSaved(url.trim());
+      }
+      onApply(r.parsed, r.label);
+      setLink('');
+      setMode('idle');
+    });
+
+  const cov = draft.calendar ? calendarCoverage(draft) : null;
+
+  return (
+    <Section title="Workout details · Runna calendar">
+      <Card style={{ gap: space.md }}>
+        {draft.calendar && cov ? (
+          <>
+            <Text variant="bodyMedium" numberOfLines={2}>
+              {draft.calendar.label}
+            </Text>
+            <View style={styles.metaRow}>
+              <Meta label="With steps" value={`${cov.withSteps}/${draft.workouts.length}`} />
+              <Meta label="To check" value={String(cov.probable + cov.ambiguous)} />
+              <Meta label="Extra events" value={String(cov.icsOnly)} />
+            </View>
+            <Text variant="caption" tone="subtle">
+              Feed covers {draft.calendar.firstDate ? shortDate(draft.calendar.firstDate) : '—'} – {draft.calendar.lastDate ? shortDate(draft.calendar.lastDate) : '—'} · {draft.calendar.eventCount} events
+              {draft.calendar.eventsOutsideRange.length ? `, ${draft.calendar.eventsOutsideRange.length} outside this plan's dates (ignored)` : ''}
+            </Text>
+            {cov.weeksWithoutDetails.length > 0 ? (
+              <Banner
+                tone="warning"
+                title={`No calendar details for ${cov.weeksWithoutDetails.length} week${cov.weeksWithoutDetails.length === 1 ? '' : 's'}`}
+                message={`Weeks ${compactRanges(cov.weeksWithoutDetails)} keep the PDF's distance-only summary. The feed may only include upcoming weeks.`}
+              />
+            ) : (
+              <Banner tone="success" title="Every week has calendar details" />
+            )}
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button title="Remove" variant="ghost" size="md" style={{ flex: 1 }} onPress={onRemove} />
+              <Button title="Replace" variant="secondary" size="md" style={{ flex: 1 }} onPress={() => setMode(mode === 'link' ? 'idle' : 'link')} />
+            </View>
+          </>
+        ) : (
+          <Text variant="body" tone="muted">
+            The PDF gives each session’s distance only. Add Runna’s calendar to bring in warm-ups, intervals, repeats, recoveries and pace targets. Each workout is matched by date, title and distance.
+          </Text>
+        )}
+
+        {!draft.calendar || mode === 'link' ? (
+          <View style={{ gap: space.sm }}>
+            <Button title="Choose .ics file" icon="doc" variant="secondary" size="md" disabled={disabled || busy} onPress={fromFile} />
+            {saved ? (
+              <Button title={`Use saved link · ${redactUrl(saved)}`} icon="link" variant="secondary" size="md" disabled={disabled || busy} loading={busy} onPress={() => fromLink(saved, false)} />
+            ) : null}
+            <Field
+              value={link}
+              onChangeText={setLink}
+              placeholder="Paste private calendar link"
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="none"
+            />
+            <View style={styles.activateRow}>
+              <Text variant="caption" tone="muted">
+                Remember on this iPhone (Keychain)
+              </Text>
+              <Switch value={remember} onValueChange={setRemember} />
+            </View>
+            <Button title="Download from link" size="md" disabled={disabled || busy || link.trim().length < 10} loading={busy} onPress={() => fromLink(link, remember)} />
+            {saved ? (
+              <Button
+                title="Forget saved link"
+                variant="ghost"
+                size="md"
+                onPress={async () => {
+                  await forgetCalendarUrl(userId);
+                  setSaved(null);
+                }}
+              />
+            ) : null}
+            <Text variant="caption" tone="subtle">
+              In Runna: Profile → Connected Apps & Devices → Connect Calendar → Other Calendar. The link is private: it’s downloaded straight from this iPhone and never sent to the Cadence server.
+            </Text>
+            {disabled ? (
+              <Text variant="caption" tone="warning">
+                Set the plan’s start date first.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {error ? <Banner tone="danger" title={error} /> : null}
+      </Card>
+    </Section>
+  );
+}
+
+/** [4,5,6,9] -> "4–6, 9" */
+function compactRanges(nums: number[]): string {
+  const out: string[] = [];
+  let start = nums[0]!;
+  let prev = start;
+  for (const n of [...nums.slice(1), Infinity]) {
+    if (n === prev + 1) {
+      prev = n;
+      continue;
+    }
+    out.push(start === prev ? String(start) : `${start}–${prev}`);
+    start = n;
+    prev = n;
+  }
+  return out.join(', ');
 }
 
 function Meta({ label, value }: { label: string; value: string }) {
@@ -382,5 +598,6 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', gap: space.md },
   dateRow: { flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   dateBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  activateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
 });

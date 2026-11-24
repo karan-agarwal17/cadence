@@ -15,8 +15,12 @@ import { z } from 'zod';
  *   Goal           -> WorkoutGoal (.open | .distance | .time)
  *   Alert          -> WorkoutAlert (speed/pace range, heart-rate zone/range, cadence)
  *
- * Quantities keep the unit they were written in (e.g. 4.5 mi). The Watch then
- * shows the same unit the plan used.
+ * Quantities keep the unit they were written in (e.g. 4.5 mi, 6:45/mi). The
+ * Watch then shows the same units the plan used.
+ *
+ * Provenance: each step records where it came from (`source.origin`) and the
+ * exact text it was parsed from. Optional fields are left out when the source
+ * doesn't state them, and are never filled with defaults.
  */
 
 export const distanceUnitSchema = z.enum(['m', 'km', 'mi']);
@@ -28,24 +32,52 @@ export const goalSchema = z.discriminatedUnion('type', [
 ]);
 export type Goal = z.infer<typeof goalSchema>;
 
-/** Pace is stored as seconds per km (canonical); the UI converts for display. */
-export const alertSchema = z.discriminatedUnion('type', [
-  z.object({
+/**
+ * Pace targets are kept exactly as written: seconds per `unit` ("6:45/mi" ->
+ * unit 'mi', 405). Each bound is present only if the source states it:
+ *   "at 6:45/mi"                  -> target
+ *   "at 6:45/mi (6:30-7:00/mi)"   -> target, fastest, slowest
+ *   "no faster than 8:40/mi"      -> fastest only (a limit, not a target)
+ */
+export const paceAlertSchema = z
+  .object({
     type: z.literal('pace'),
-    minSecondsPerKm: z.number().positive(),
-    maxSecondsPerKm: z.number().positive(),
-  }),
+    unit: z.enum(['km', 'mi']),
+    target: z.number().positive().optional(),
+    fastest: z.number().positive().optional(),
+    slowest: z.number().positive().optional(),
+  })
+  .refine((a) => a.target !== undefined || a.fastest !== undefined || a.slowest !== undefined, 'A pace alert needs at least one value');
+export type PaceAlert = z.infer<typeof paceAlertSchema>;
+
+export const alertSchema = z.union([
+  paceAlertSchema,
   z.object({ type: z.literal('heartRateZone'), zone: z.number().int().min(1).max(5) }),
   z.object({ type: z.literal('heartRateRange'), minBpm: z.number().int().positive(), maxBpm: z.number().int().positive() }),
   z.object({ type: z.literal('cadence'), minSpm: z.number().int().positive(), maxSpm: z.number().int().positive() }),
 ]);
 export type Alert = z.infer<typeof alertSchema>;
 
+export const stepOriginSchema = z.enum(['runna-ics', 'runna-pdf', 'user']);
+export type StepOrigin = z.infer<typeof stepOriginSchema>;
+
 export const stepSchema = z.object({
   goal: goalSchema,
   alert: alertSchema.optional(),
   displayName: z.string().max(80).optional(),
+  /** Qualitative instruction stated by the source, e.g. "conversational pace". */
+  effort: z.string().max(120).optional(),
+  /** For recoveries: how the source says to recover. */
+  recovery: z.enum(['walk', 'jog', 'stand', 'unspecified']).optional(),
+  /** Any other wording from the source, e.g. "your target Half Marathon pace". */
   notes: z.string().max(500).optional(),
+  source: z
+    .object({
+      origin: stepOriginSchema,
+      /** The exact line this step was parsed from. */
+      text: z.string().max(1000).optional(),
+    })
+    .optional(),
 });
 export type Step = z.infer<typeof stepSchema>;
 

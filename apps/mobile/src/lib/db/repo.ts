@@ -7,7 +7,10 @@ import {
   isoWeekday,
   workoutStructureSchema,
   type ConfirmedPlan,
+  type IcsDetails,
   type ImportDraft,
+  type StepOrigin,
+  type WorkoutMatch,
   type IsoDate,
   type PlanGoal,
   type SourceRef,
@@ -51,6 +54,10 @@ export interface Workout {
   status: 'planned' | 'completed' | 'skipped';
   completedAt: string | null;
   source: Partial<SourceRef>;
+  runnaUid: string | null;
+  structureOrigin: StepOrigin;
+  /** Raw Runna calendar data and the match decision, when the workout came with calendar details. */
+  details: { ics: IcsDetails | null; match: WorkoutMatch | null } | null;
 }
 
 export interface Profile {
@@ -129,6 +136,9 @@ type WorkoutRecord = {
   status: string;
   completed_at: string | null;
   source: string;
+  runna_uid: string | null;
+  structure_origin: string | null;
+  details: string | null;
 };
 
 function toWorkout(r: WorkoutRecord): Workout {
@@ -151,6 +161,9 @@ function toWorkout(r: WorkoutRecord): Workout {
     status: r.status as Workout['status'],
     completedAt: r.completed_at,
     source: parseJson<Partial<SourceRef>>(r.source, {}),
+    runnaUid: r.runna_uid,
+    structureOrigin: (r.structure_origin as StepOrigin | null) ?? 'runna-pdf',
+    details: parseJson<Workout['details']>(r.details, null),
   };
 }
 
@@ -289,8 +302,9 @@ export async function deletePlan(db: SQLiteDatabase, bus: ChangeBus, planId: str
 }
 
 /**
- * Saves a reviewed plan. It becomes the active plan; any previously active
- * plan is archived (one plan drives Today at a time).
+ * Saves a reviewed plan as its own, independent plan. Plans may overlap in
+ * time. With `activate`, it becomes the plan shown on Today and the previous
+ * active plan is archived (still stored, and can be re-activated).
  */
 export async function savePlan(
   db: SQLiteDatabase,
@@ -298,17 +312,20 @@ export async function savePlan(
   userId: string,
   importId: string,
   plan: ConfirmedPlan,
+  options: { activate: boolean } = { activate: true },
 ): Promise<string> {
   const planId = Crypto.randomUUID();
   const ts = now();
   await db.withTransactionAsync(async () => {
-    await db.runAsync(
-      `UPDATE plans SET status = 'archived', updated_at = ?, dirty = 1 WHERE status = 'active' AND deleted_at IS NULL`,
-      ts,
-    );
+    if (options.activate) {
+      await db.runAsync(
+        `UPDATE plans SET status = 'archived', updated_at = ?, dirty = 1 WHERE status = 'active' AND deleted_at IS NULL`,
+        ts,
+      );
+    }
     await db.runAsync(
       `INSERT INTO plans (id, user_id, import_id, title, goal, distance_unit, start_date, end_date, race_date, week_count, status, source, created_at, updated_at, dirty)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'runna-plan-overview', ?, ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       planId,
       userId,
       importId,
@@ -319,14 +336,16 @@ export async function savePlan(
       plan.endDate,
       plan.raceDate,
       plan.weekCount,
+      options.activate ? 'active' : 'archived',
+      plan.workouts.some((w) => w.details) ? 'runna-plan-overview+calendar' : 'runna-plan-overview',
       ts,
       ts,
     );
     for (const w of plan.workouts) {
       await db.runAsync(
         `INSERT INTO workouts (id, user_id, plan_id, week_number, day_of_week, scheduled_date, original_date, type, title, raw_title,
-           distance_m, distance_value, distance_unit, structure, status, source, created_at, updated_at, dirty)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, 1)`,
+           distance_m, distance_value, distance_unit, structure, status, source, runna_uid, structure_origin, details, created_at, updated_at, dirty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, 1)`,
         Crypto.randomUUID(),
         userId,
         planId,
@@ -341,7 +360,10 @@ export async function savePlan(
         w.distance?.value ?? null,
         w.distance?.unit ?? null,
         JSON.stringify(w.structure),
-        JSON.stringify(w.source),
+        JSON.stringify(w.match?.status === 'ics-only' ? {} : w.source),
+        w.details?.uid ?? null,
+        w.structureOrigin,
+        w.details || w.match ? JSON.stringify({ ics: w.details, match: w.match ? { ...w.match, candidates: [] } : null }) : null,
         ts,
         ts,
       );

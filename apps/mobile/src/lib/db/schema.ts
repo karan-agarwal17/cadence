@@ -107,6 +107,12 @@ const MIGRATIONS: string[] = [
 
   CREATE TABLE sync_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
   `,
+  // v2: Runna calendar details (mirrors supabase migration 20261125000000).
+  `
+  ALTER TABLE workouts ADD COLUMN runna_uid TEXT;
+  ALTER TABLE workouts ADD COLUMN structure_origin TEXT NOT NULL DEFAULT 'runna-pdf';
+  ALTER TABLE workouts ADD COLUMN details TEXT;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

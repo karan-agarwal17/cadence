@@ -12,7 +12,7 @@ const intervals: WorkoutStructure = {
     {
       iterations: 3,
       steps: [
-        { purpose: 'work', step: { goal: { type: 'distance', value: 800, unit: 'm' }, alert: { type: 'pace', minSecondsPerKm: 250, maxSecondsPerKm: 260 } } },
+        { purpose: 'work', step: { goal: { type: 'distance', value: 800, unit: 'm' }, alert: { type: 'pace', unit: 'km', fastest: 250, slowest: 260 } } },
         { purpose: 'recovery', step: { goal: { type: 'time', seconds: 90 } } },
       ],
     },
@@ -68,12 +68,12 @@ describe('session', () => {
 
 describe('WorkoutKit payload', () => {
   it('maps goal workouts to SingleGoalWorkout', () => {
-    expect(toWorkoutKit({ kind: 'goal', activity: 'running', location: 'outdoor', goal: { type: 'distance', value: 4.5, unit: 'mi' } }, 'Easy Run')).toEqual({
+    expect(toWorkoutKit({ kind: 'goal', activity: 'running', location: 'outdoor', goal: { type: 'distance', value: 4.5, unit: 'mi' } }, 'Easy Run').workout).toEqual({
       type: 'singleGoal', activity: 'running', location: 'outdoor', displayName: 'Easy Run', goal: { kind: 'distance', value: 4.5, unit: 'miles' },
     });
   });
   it('converts pace ranges to speed ranges', () => {
-    const wk = toWorkoutKit(intervals, 'x');
+    const wk = toWorkoutKit(intervals, 'x').workout;
     if (wk.type !== 'custom') throw new Error();
     expect(wk.blocks[0]!.steps[0]!.step.alert).toEqual({ kind: 'speedRange', minMetersPerSecond: 1000 / 260, maxMetersPerSecond: 1000 / 250 });
   });

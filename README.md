@@ -1,8 +1,10 @@
 # Cadence
 
 A personal, offline-first running app for iPhone (and later Apple Watch). You
-export a training plan from Runna as a PDF, import it here, check every session,
-and then train from it. Your data lives in your own Supabase project.
+export a training plan from Runna as a PDF, and optionally Runna's calendar feed
+for the step-by-step detail. You import them here, check every session, and train
+from it. Your data lives in your own Supabase project, and stays there after the
+Runna subscription ends.
 
 ```
 apps/mobile         Expo (SDK 58) iPhone app: Expo Router, SQLite, native tabs
@@ -38,14 +40,28 @@ save ──▶ SQLite (source of truth) ◀──sync──▶ plans / workouts 
   `toWorkoutKit()` produces the payload a native bridge will hand to the Watch.
   The guided-run state machine (`reduceSession`) is pure and tested.
 
-## The Runna PDF, and what it doesn't contain
+## Two Runna sources, merged
 
-Runna's plan overview export holds, for each session: **date, type (card
-colour), total distance, title**. It does **not** include warm-ups, interval
-structure or target paces. The app therefore imports each session as a
-single distance goal (WorkoutKit `SingleGoalWorkout`) and says so on the
-workout screen, rather than inventing intervals from titles like "800m
-Repeats". See `docs/runna-overview-format.md` for the layout details.
+| Source | Gives | Parsed |
+|---|---|---|
+| Plan overview **PDF** | every date, rest day, type, title, total distance | on the server (`parse-plan`), deterministically |
+| Private **calendar feed** (.ics) | warm-ups, repeats, recoveries, pace targets and ranges, notes, Runna UID | on the iPhone, deterministically |
+
+The review screen matches the two by UID, date, title and distance. It shows
+every match decision and its reasons, and blocks saving on ambiguous ones. Each
+workout keeps the raw text from both sources. Every step records whether it came
+from Runna or was edited by you. A session without calendar details stays a
+distance-only summary; steps or paces are never invented.
+
+* PDF layout: `docs/runna-overview-format.md`
+* Calendar feed: what the upstream project does, our parser, the matching rules,
+  full-plan extraction findings, and the data needed to validate:
+  `docs/runna-calendar-feed.md`
+
+**The private calendar link is a secret.** It's stored only in the iPhone
+Keychain (if you choose), fetched directly from the phone, scrubbed from the
+downloaded text, shown only in redacted form, and never sent to Supabase or
+written to the database, logs or bundle.
 
 ## Setup
 
@@ -112,14 +128,20 @@ distribution) or `production` with `eas submit` (TestFlight).
 
 | Suite | Command | Covers |
 |---|---|---|
-| Core (Vitest) | `pnpm --filter @cadence/core test` | Parser on both sample PDFs, year inference, unknown colours, review rules, engine, WorkoutKit mapping |
+| Core (Vitest) | `pnpm --filter @cadence/core test` | PDF parser on both sample PDFs, calendar reader, Runna step grammar, PDF+calendar merge (matched/probable/ambiguous/extra), step edits, review rules, engine, WorkoutKit mapping |
+| App (Vitest) | `pnpm --filter @cadence/mobile test` | Sync engine on real SQLite (conflicts, paging, details round-trip), private-link redaction and scrubbing |
 | Edge function (Deno) | `cd supabase/functions && deno test --allow-read --allow-env --config parse-plan/deno.json parse-plan/handler.test.ts` (run `pnpm functions:vendor` first) | Auth, path checks, non-PDF/unsupported PDFs, end-to-end parse |
 | App types | `pnpm --filter @cadence/mobile typecheck` | |
 
 ## Decisions worth knowing
 
-* **One active plan.** Saving an import makes it the active plan and archives the
-  previous one. Re-activate or delete plans from the **You** tab.
+* **Many plans, one active.** Every saved plan is stored independently, even if
+  dates overlap. The *active* plan drives Today. Choose whether a plan becomes
+  active when saving it, and switch plans from the **You** tab.
+* **Execution vs. generation.** `packages/core/src/engine` *runs* structured
+  workouts (timeline, guided-run state machine, WorkoutKit payload). There's no
+  workout *generation* engine (VDOT paces, templates). We'll build it only if
+  the Runna data turns out to have gaps that need it.
 * **One local database per account** (`cadence-<user id>.db`). Signing out keeps
   unsynced changes on the device; they sync when you sign back in.
 * **Plain StyleSheet design tokens** (`apps/mobile/src/ui`) instead of a utility-CSS

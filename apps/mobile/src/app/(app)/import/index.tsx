@@ -16,7 +16,8 @@ type Stage = { kind: 'idle' } | { kind: 'working'; step: 'uploading' | 'parsing'
 const STEPS = [
   { icon: 'iphone', title: 'Export from Runna', body: 'Open your plan in Runna and download the plan overview PDF.' },
   { icon: 'doc.viewfinder', title: 'Import it here', body: 'The PDF is read exactly as printed. Nothing is guessed or filled in.' },
-  { icon: 'checklist', title: 'Check every session', body: 'Review each workout, fix anything unclear, then save.' },
+  { icon: 'calendar.badge.clock', title: 'Add workout details', body: 'Optionally add Runna’s calendar to bring in steps, repeats and pace targets.' },
+  { icon: 'checklist', title: 'Check every session', body: 'Review each workout and its steps, fix anything unclear, then save.' },
 ] as const;
 
 export default function ImportStart() {

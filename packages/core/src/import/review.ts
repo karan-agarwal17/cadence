@@ -2,7 +2,7 @@ import { addDays, diffDays, isIsoDate, isoWeekday, type IsoDate } from '../dates
 import { confirmedWorkoutSchema, type ConfirmedWorkout, type ImportDraft, type ImportedWorkout } from '../schema/import.ts';
 import type { DistanceUnit } from '../units.ts';
 import { toMeters } from '../units.ts';
-import type { PlanGoal, WorkoutStructure, WorkoutType } from '../schema/workout.ts';
+import type { Alert, Goal, PlanGoal, Step, WorkoutStructure, WorkoutType } from '../schema/workout.ts';
 
 /**
  * Review: the user checks every imported workout and fixes anything the
@@ -48,7 +48,8 @@ export function updateWorkout(draft: ImportDraft, key: string, patch: WorkoutPat
         next.distance = patch.distance
           ? { value: patch.distance.value, unit: patch.distance.unit, meters: toMeters(patch.distance.value, patch.distance.unit) }
           : null;
-        next.structure = goalStructure(next.distance);
+        // Only a summary-only workout's goal follows its total distance; detailed steps are kept.
+        if (!next.structure || next.structure.kind === 'goal') next.structure = goalStructure(next.distance);
       }
       if (patch.date !== undefined) {
         next.date = patch.date;
@@ -92,6 +93,74 @@ export function removeWorkout(draft: ImportDraft, key: string): ImportDraft {
   return { ...draft, workouts: draft.workouts.filter((w) => w.key !== key) };
 }
 
+/** Identifies one step inside a workout structure. */
+export type StepPath = { section: 'warmup' } | { section: 'cooldown' } | { section: 'block'; block: number; step: number };
+
+export interface StepPatch {
+  goal?: Goal;
+  /** `null` removes the pace alert. */
+  alert?: Alert | null;
+  remove?: boolean;
+}
+
+/**
+ * Edits one step. The step is marked as entered by the user (`source.origin =
+ * 'user'`) while keeping the original Runna text for reference.
+ */
+export function updateStep(draft: ImportDraft, key: string, path: StepPath, patch: StepPatch): ImportDraft {
+  const edit = (s: Step): Step => {
+    const next: Step = { ...s, source: { origin: 'user', text: s.source?.text } };
+    if (patch.goal) next.goal = patch.goal;
+    if (patch.alert === null) delete next.alert;
+    else if (patch.alert) next.alert = patch.alert;
+    return next;
+  };
+  return {
+    ...draft,
+    workouts: draft.workouts.map((w) => {
+      if (w.key !== key || !w.structure || w.structure.kind !== 'custom') return w;
+      const st = { ...w.structure, blocks: w.structure.blocks.map((b) => ({ ...b, steps: [...b.steps] })) };
+      if (path.section === 'warmup' && st.warmup) {
+        if (patch.remove) delete st.warmup;
+        else st.warmup = edit(st.warmup);
+      } else if (path.section === 'cooldown' && st.cooldown) {
+        if (patch.remove) delete st.cooldown;
+        else st.cooldown = edit(st.cooldown);
+      } else if (path.section === 'block') {
+        const block = st.blocks[path.block];
+        const item = block?.steps[path.step];
+        if (!block || !item) return w;
+        if (patch.remove) {
+          block.steps.splice(path.step, 1);
+          if (block.steps.length === 0) st.blocks.splice(path.block, 1);
+        } else {
+          block.steps[path.step] = { ...item, step: edit(item.step) };
+        }
+      }
+      return { ...w, structure: st };
+    }),
+  };
+}
+
+/** Changes how many times an interval block repeats. */
+export function setBlockIterations(draft: ImportDraft, key: string, block: number, iterations: number): ImportDraft {
+  return {
+    ...draft,
+    workouts: draft.workouts.map((w) => {
+      if (w.key !== key || !w.structure || w.structure.kind !== 'custom' || !w.structure.blocks[block]) return w;
+      const blocks = w.structure.blocks.map((b, i) => (i === block ? { ...b, iterations: Math.max(1, Math.min(99, Math.round(iterations))) } : b));
+      return { ...w, structure: { ...w.structure, blocks } };
+    }),
+  };
+}
+
+/** True if any step was entered or changed by the user. */
+export function hasUserEdits(structure: WorkoutStructure | null): boolean {
+  if (!structure || structure.kind !== 'custom') return false;
+  const steps = [structure.warmup, structure.cooldown, ...structure.blocks.flatMap((b) => b.steps.map((s) => s.step))];
+  return steps.some((s) => s?.source?.origin === 'user');
+}
+
 /** What still blocks saving. Empty means the plan can be saved. */
 export function reviewProblems(draft: ImportDraft, verified: ReadonlySet<string>): ReviewProblem[] {
   const problems: ReviewProblem[] = [];
@@ -103,6 +172,10 @@ export function reviewProblems(draft: ImportDraft, verified: ReadonlySet<string>
     if (!w.type) problems.push({ workoutKey: w.key, message: `${where}: choose a workout type.` });
     if (!w.title.trim()) problems.push({ workoutKey: w.key, message: `${where}: title missing.` });
     if (!w.structure) problems.push({ workoutKey: w.key, message: `${where}: enter a distance or mark it as an open run.` });
+    if (w.match?.status === 'ambiguous') problems.push({ workoutKey: w.key, message: `${where}: choose which calendar event this is.` });
+    if (w.structure?.kind === 'custom' && w.structure.blocks.length === 0 && !w.structure.warmup && !w.structure.cooldown) {
+      problems.push({ workoutKey: w.key, message: `${where}: every step was removed.` });
+    }
     if (!verified.has(w.key)) problems.push({ workoutKey: w.key, message: `${where}: not verified yet.` });
   }
   return problems;

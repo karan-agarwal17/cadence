@@ -13,3 +13,7 @@ supabase/.branches/
 supabase/functions/_shared/core/
 coverage/
 .DS_Store
+
+# Calendar feeds hold personal training data; keep real ones out of git.
+*.ics
+!packages/core/fixtures/synthetic-*.ics

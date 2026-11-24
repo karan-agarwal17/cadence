@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isIsoDate } from '../dates.ts';
-import { distanceUnitSchema, planGoalSchema, workoutStructureSchema, workoutTypeSchema } from './workout.ts';
+import { distanceUnitSchema, planGoalSchema, stepOriginSchema, workoutStructureSchema, workoutTypeSchema } from './workout.ts';
 
 /**
  * Import draft: the exact output of a PDF parser, before the user reviews it.
@@ -45,6 +45,48 @@ export const importedDistanceSchema = z.object({
   meters: z.number().positive(),
 });
 
+/** What Runna's calendar feed said about one workout, kept verbatim. */
+export const icsDetailsSchema = z.object({
+  uid: z.string().nullable(),
+  date: isoDateSchema.nullable(),
+  rawSummary: z.string(),
+  title: z.string(),
+  rawDescription: z.string(),
+  rawEvent: z.string(),
+  header: z
+    .object({
+      label: z.string(),
+      type: workoutTypeSchema.nullable(),
+      distance: z.object({ value: z.number().positive(), unit: distanceUnitSchema }).nullable(),
+      durationText: z.string().nullable(),
+      durationRange: z.object({ minSeconds: z.number(), maxSeconds: z.number() }).nullable(),
+    })
+    .nullable(),
+  estimatedDurationSeconds: z.number().nullable(),
+  instructions: z.array(z.string()),
+  unparsed: z.array(z.string()),
+  parserVersion: z.number().int(),
+});
+export type IcsDetails = z.infer<typeof icsDetailsSchema>;
+
+export const matchCandidateSchema = z.object({
+  details: icsDetailsSchema,
+  structure: workoutStructureSchema.nullable(),
+});
+export type MatchCandidate = z.infer<typeof matchCandidateSchema>;
+
+export const matchStatusSchema = z.enum(['matched', 'probable', 'ambiguous', 'pdf-only', 'ics-only', 'user-resolved']);
+export type MatchStatus = z.infer<typeof matchStatusSchema>;
+
+export const workoutMatchSchema = z.object({
+  status: matchStatusSchema,
+  /** Why this status was chosen, e.g. "same date, title and distance". */
+  reasons: z.array(z.string()),
+  /** For ambiguous matches: the events the user must choose between. */
+  candidates: z.array(matchCandidateSchema),
+});
+export type WorkoutMatch = z.infer<typeof workoutMatchSchema>;
+
 export const importedWorkoutSchema = z.object({
   /** Stable key within the draft, e.g. "w03-d6". */
   key: z.string(),
@@ -61,7 +103,13 @@ export const importedWorkoutSchema = z.object({
   /** Race date printed on race cards, if any. */
   printedDate: isoDateSchema.nullable(),
   structure: workoutStructureSchema.nullable(),
+  /** Where `structure` came from: the PDF summary, the calendar feed, or the user. */
+  structureOrigin: stepOriginSchema.default('runna-pdf'),
+  /** PDF card. Absent for workouts that exist only in the calendar feed. */
   source: sourceRefSchema,
+  /** Calendar-feed details, when matched. */
+  details: icsDetailsSchema.nullable().default(null),
+  match: workoutMatchSchema.nullable().default(null),
 });
 export type ImportedWorkout = z.infer<typeof importedWorkoutSchema>;
 
@@ -104,6 +152,20 @@ export const importDraftSchema = z.object({
   /** Workout types shown in the PDF's legend. */
   legend: z.array(z.string()),
   issues: z.array(importIssueSchema),
+  /** Summary of the calendar feed merged into this draft, if any. */
+  calendar: z
+    .object({
+      label: z.string(),
+      importedAt: z.string(),
+      eventCount: z.number().int(),
+      eventsInPlanRange: z.number().int(),
+      eventsOutsideRange: z.array(z.object({ date: z.string().nullable(), title: z.string() })),
+      firstDate: z.string().nullable(),
+      lastDate: z.string().nullable(),
+      issues: z.array(importIssueSchema),
+    })
+    .nullable()
+    .default(null),
 });
 export type ImportDraft = z.infer<typeof importDraftSchema>;
 

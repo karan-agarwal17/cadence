@@ -1,4 +1,4 @@
-import { addDays, buildTimeline, formatDistance, goalMeters, type TimelineStep } from '@cadence/core';
+import { addDays, hasUserEdits, toWorkoutKit } from '@cadence/core';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -8,16 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
 import { getPlan, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
-import { Button, Card, Icon, Section, Touchable, TypeBadge } from '@/ui/primitives';
+import { StepList } from '@/features/steps';
+import { Button, Card, Icon, Pill, Section, Touchable, TypeBadge } from '@/ui/primitives';
 import { Text } from '@/ui/text';
 import { radius, space, useColors, workoutColors } from '@/ui/theme';
-
-function stepGoalText(step: TimelineStep): string {
-  const g = step.step.goal;
-  if (g.type === 'distance') return `${formatValue(g.value)} ${g.unit}`;
-  if (g.type === 'time') return `${Math.floor(g.seconds / 60)}:${String(g.seconds % 60).padStart(2, '0')}`;
-  return 'Open';
-}
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,6 +20,7 @@ export default function WorkoutDetail() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [showRaw, setShowRaw] = useState(false);
 
   const { data, loading } = useLiveQuery(
     async (d) => {
@@ -53,11 +48,12 @@ export default function WorkoutDetail() {
     );
   }
 
-  const timeline = buildTimeline(workout.structure);
   const accent = workoutColors[workout.type];
   const target = moveTo ?? workout.date;
   const moved = workout.date !== workout.originalDate;
   const sourceLines = workout.source.lines ?? [];
+  const ics = workout.details?.ics ?? null;
+  const watch = toWorkoutKit(workout.structure, workout.title);
 
   const toggleDone = async () => {
     await setWorkoutStatus(db, bus, workout.id, workout.status === 'completed' ? 'planned' : 'completed');
@@ -99,29 +95,43 @@ export default function WorkoutDetail() {
           ) : null}
         </Animated.View>
 
-        <Section title="Session">
-          <Card padded={false}>
-            {timeline.map((step, i) => {
-              const meters = goalMeters(step.step.goal);
-              return (
-                <View key={i} style={[styles.step, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
-                  <View style={[styles.stepBar, { backgroundColor: step.phase === 'recovery' ? c.borderStrong : accent }]} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="bodyMedium">{step.label}</Text>
-                    {meters && workout.distanceUnit !== 'km' && step.step.goal.type === 'distance' && step.step.goal.unit === 'mi' ? (
-                      <Text variant="caption" tone="subtle">
-                        {formatDistance(meters, 'km', 2)}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Text variant="mono">{stepGoalText(step)}</Text>
-                </View>
-              );
-            })}
-          </Card>
+        <Section
+          title="Session"
+          action={
+            <Pill
+              label={workout.structureOrigin === 'runna-ics' ? 'From Runna calendar' : workout.structureOrigin === 'user' ? 'Entered by you' : 'From PDF'}
+              tone={workout.structureOrigin === 'runna-ics' ? 'success' : 'default'}
+            />
+          }
+        >
+          <StepList structure={workout.structure} accent={accent} />
           {workout.structure.kind === 'goal' ? (
             <Text variant="caption" tone="subtle" style={{ marginTop: space.sm, lineHeight: 17 }}>
-              {"The plan overview only gives this session's type and total distance. Warm-up, intervals and target paces aren't in the PDF, so none are shown."}
+              {"The plan overview only gives this session's type and total distance. Import Runna's calendar with this plan to get its steps and paces. None are made up."}
+            </Text>
+          ) : null}
+          {hasUserEdits(workout.structure) ? (
+            <Text variant="caption" tone="info" style={{ marginTop: space.sm }}>
+              Steps marked EDITED were changed by you; the rest are exactly as Runna wrote them.
+            </Text>
+          ) : null}
+          {ics && (ics.instructions.length > 0 || ics.unparsed.length > 0) ? (
+            <View style={{ marginTop: space.md, gap: space.xs }}>
+              {ics.instructions.map((t, i) => (
+                <Text key={`i${i}`} variant="body" tone="muted">
+                  {t}
+                </Text>
+              ))}
+              {ics.unparsed.map((t, i) => (
+                <Text key={`u${i}`} variant="caption" tone="warning">
+                  Also in Runna’s description: “{t}”
+                </Text>
+              ))}
+            </View>
+          ) : null}
+          {watch.omitted.length > 0 ? (
+            <Text variant="caption" tone="subtle" style={{ marginTop: space.sm }}>
+              Apple Watch: {watch.omitted.length} pace limit{watch.omitted.length === 1 ? '' : 's'} can’t be sent as a Watch alert and will show as text only.
             </Text>
           ) : null}
         </Section>
@@ -164,6 +174,34 @@ export default function WorkoutDetail() {
             ) : null}
           </Card>
         </Section>
+
+        {ics ? (
+          <Section
+            title="Runna calendar text"
+            action={
+              <Touchable haptic="selection" onPress={() => setShowRaw(!showRaw)}>
+                <Text variant="label" tone="muted">
+                  {showRaw ? 'Hide' : 'Show'}
+                </Text>
+              </Touchable>
+            }
+          >
+            {showRaw ? (
+              <View style={[styles.source, { borderColor: c.border, backgroundColor: c.surface }]}>
+                <Text variant="mono" tone="muted" selectable style={{ fontSize: 12, flex: 1 }}>
+                  {ics.rawSummary}
+                  {'\n\n'}
+                  {ics.rawDescription}
+                </Text>
+              </View>
+            ) : (
+              <Text variant="caption" tone="subtle">
+                {ics.uid ? `Runna ID ${ics.uid}` : 'Stored exactly as received.'}
+                {workout.details?.match ? ` · matched: ${workout.details.match.reasons.join(', ')}` : ''}
+              </Text>
+            )}
+          </Section>
+        ) : null}
 
         {sourceLines.length > 0 ? (
           <Section title="From your PDF">
@@ -222,8 +260,6 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, marginTop: space.sm },
-  step: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
-  stepBar: { width: 3, height: 28, borderRadius: 2 },
   moveRow: { flexDirection: 'row', alignItems: 'center', padding: space.md, gap: space.md },
   stepper: { width: 34, height: 34, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   moveActions: { flexDirection: 'row', gap: space.sm, padding: space.md, borderTopWidth: StyleSheet.hairlineWidth },

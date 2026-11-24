@@ -4,3 +4,6 @@ export * from './schema/workout.ts';
 export * from './schema/import.ts';
 export * from './engine/index.ts';
 export * from './import/review.ts';
+export * from './ics/parse-ics.ts';
+export * from './runna/ics-workout-parser.ts';
+export * from './runna/merge.ts';

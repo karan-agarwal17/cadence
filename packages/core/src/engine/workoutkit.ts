@@ -11,6 +11,11 @@ import type { Alert, Goal, Step, WorkoutStructure } from '../schema/workout.ts';
  *
  * Speeds are sent in m/s because WorkoutKit takes speed, not pace. A slower
  * pace limit becomes a lower speed limit.
+ *
+ * Pace alerts map only when WorkoutKit can say the same thing:
+ *   stated range (fastest + slowest)  -> SpeedRangeAlert
+ *   single target                     -> SpeedThresholdAlert
+ *   one-sided limit ("no faster than") -> left out and listed in `omitted`
  */
 export interface WKGoal {
   kind: 'open' | 'distance' | 'time';
@@ -19,6 +24,7 @@ export interface WKGoal {
 }
 export type WKAlert =
   | { kind: 'speedRange'; minMetersPerSecond: number; maxMetersPerSecond: number }
+  | { kind: 'speedThreshold'; metersPerSecond: number }
   | { kind: 'heartRateZone'; zone: number }
   | { kind: 'heartRateRange'; min: number; max: number }
   | { kind: 'cadenceRange'; min: number; max: number };
@@ -47,15 +53,20 @@ function goal(g: Goal): WKGoal {
   return { kind: 'open' };
 }
 
-function alert(a: Alert | undefined): WKAlert | undefined {
+const METERS: Record<'km' | 'mi', number> = { km: 1000, mi: 1609.344 };
+
+function alert(a: Alert | undefined, omitted: string[], where: string): WKAlert | undefined {
   if (!a) return undefined;
   switch (a.type) {
-    case 'pace':
-      return {
-        kind: 'speedRange',
-        minMetersPerSecond: 1000 / Math.max(a.minSecondsPerKm, a.maxSecondsPerKm),
-        maxMetersPerSecond: 1000 / Math.min(a.minSecondsPerKm, a.maxSecondsPerKm),
-      };
+    case 'pace': {
+      const m = METERS[a.unit];
+      if (a.fastest !== undefined && a.slowest !== undefined) {
+        return { kind: 'speedRange', minMetersPerSecond: m / a.slowest, maxMetersPerSecond: m / a.fastest };
+      }
+      if (a.target !== undefined) return { kind: 'speedThreshold', metersPerSecond: m / a.target };
+      omitted.push(`${where}: one-sided pace limit has no WorkoutKit equivalent`);
+      return undefined;
+    }
     case 'heartRateZone':
       return { kind: 'heartRateZone', zone: a.zone };
     case 'heartRateRange':
@@ -65,24 +76,35 @@ function alert(a: Alert | undefined): WKAlert | undefined {
   }
 }
 
-function step(s: Step): WKStep {
-  return { goal: goal(s.goal), alert: alert(s.alert), displayName: s.displayName };
+export interface WKResult {
+  workout: WKWorkout;
+  /** Details that could not be expressed in WorkoutKit (shown to the user, never silently lost). */
+  omitted: string[];
 }
 
-export function toWorkoutKit(structure: WorkoutStructure, displayName: string): WKWorkout {
+export function toWorkoutKit(structure: WorkoutStructure, displayName: string): WKResult {
+  const omitted: string[] = [];
+  const step = (s: Step, where: string): WKStep => {
+    const out: WKStep = { goal: goal(s.goal) };
+    const a = alert(s.alert, omitted, where);
+    if (a) out.alert = a;
+    if (s.displayName) out.displayName = s.displayName;
+    return out;
+  };
   if (structure.kind === 'goal') {
-    return { type: 'singleGoal', activity: 'running', location: structure.location, goal: goal(structure.goal), displayName };
+    return { workout: { type: 'singleGoal', activity: 'running', location: structure.location, goal: goal(structure.goal), displayName }, omitted };
   }
-  return {
+  const workout: WKWorkout = {
     type: 'custom',
     activity: 'running',
     location: structure.location,
     displayName: structure.displayName || displayName,
-    warmup: structure.warmup ? step(structure.warmup) : undefined,
-    blocks: structure.blocks.map((b) => ({
+    blocks: structure.blocks.map((b, bi) => ({
       iterations: b.iterations,
-      steps: b.steps.map((s) => ({ purpose: s.purpose, step: step(s.step) })),
+      steps: b.steps.map((s, si) => ({ purpose: s.purpose, step: step(s.step, `block ${bi + 1} step ${si + 1}`) })),
     })),
-    cooldown: structure.cooldown ? step(structure.cooldown) : undefined,
   };
+  if (structure.warmup) workout.warmup = step(structure.warmup, 'warm-up');
+  if (structure.cooldown) workout.cooldown = step(structure.cooldown, 'cool-down');
+  return { workout, omitted };
 }

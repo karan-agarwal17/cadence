@@ -550,6 +550,9 @@ export function parseRunnaOverview(doc: DocumentData, options: ParseOptions): Im
             goal: { type: 'distance', value: distance.value, unit: distance.unit },
           }
         : null,
+      structureOrigin: 'runna-pdf',
+      details: null,
+      match: null,
       source: {
         page: card.page,
         bbox: card.bbox.map((n) => Math.round(n * 10) / 10) as [number, number, number, number],
@@ -613,5 +616,6 @@ export function parseRunnaOverview(doc: DocumentData, options: ParseOptions): Im
     workouts,
     legend,
     issues,
+    calendar: null,
   };
 }

@@ -1,0 +1,86 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Runna//EN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:Runna
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w01-d1
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261214
+DTEND;VALUE=DATE:20261215
+SUMMARY:🏃 4.5mi Easy Run • 4.5mi
+DESCRIPTION:Easy Run • 4.5mi • 40m - 45m\n\n4.5mi easy run at a convers
+ ational pace (no faster than 8:40/mi). This is a limit\, not a target - ru
+ n at whatever pace feels truly easy!\n\n📲 View in the Runna app: https:
+ //club.runna.com/example
+X-WORKOUT-ESTIMATED-DURATION:2460
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w01-x
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261217
+DTEND;VALUE=DATE:20261218
+SUMMARY:🏋️ Strength Session
+DESCRIPTION:Complete this session in the Runna app.\n\n📲 View in the Run
+ na app: https://club.runna.com/example
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w01-d6
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261219
+DTEND;VALUE=DATE:20261220
+SUMMARY:🏃 7.5mi Progressive Long Run • 7.5mi
+DESCRIPTION:Long Run • 7.5mi • 1h5m - 1h10m\n\n4.5mi at a conversationa
+ l pace (no faster than 8:40/mi)\n2mi at 7:50/mi\n1mi at 7:30/mi (your targ
+ et Half Marathon pace)\n\n📲 View in the Runna app: https://club.runna.c
+ om/example
+X-WORKOUT-ESTIMATED-DURATION:3900
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w02-d3
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261225
+SUMMARY:🏃 Hill Repeats • 5mi
+DESCRIPTION:Hills • 5mi • 45m - 50m\n\n1mi warm up at a conversational 
+ pace (no faster than 8:40/mi)\, 90s walking rest\n\n6 reps of:\n• 60s up
+ hill at a hard effort\, 90s walking rest\n\n1mi cool down at a conversatio
+ nal pace (or slower!)\n\n📲 View in the Runna app: https://club.runna.co
+ m/example
+X-WORKOUT-ESTIMATED-DURATION:2850
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w02-d6
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261226
+DTEND;VALUE=DATE:20261227
+SUMMARY:🏃 8.5mi Hilly Long Run • 8.5mi
+DESCRIPTION:Long Run • 8.5mi • 1h15m - 1h20m\n\n8.5mi at a conversation
+ al pace (no faster than 8:40/mi)\n\n4 x 20s strides\n\n📲 View in the Ru
+ nna app: https://club.runna.com/example
+X-WORKOUT-ESTIMATED-DURATION:4650
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-hm-w03-d3
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261230
+DTEND;VALUE=DATE:20261231
+SUMMARY:🏃 Tempo 2 Miles • 5.5mi
+DESCRIPTION:Tempo • 5.5mi • 45m - 50m\n\n1.25mi warm up at a conversati
+ onal pace (no faster than 8:40/mi)\n\nRepeat the following 2x:\n----------
+ \n1mi at 6:55/mi (6:45-7:05/mi)\n90s walking rest\n----------\n\n1.25mi co
+ ol down at a conversational pace (or slower!)\n\nStay relaxed through the 
+ first rep.\n\n📲 View in the Runna app: https://club.runna.com/example
+X-WORKOUT-ESTIMATED-DURATION:2900
+END:VEVENT
+BEGIN:VEVENT
+UID:UPCOMING_PLAN_WORKOUT-other-plan
+DTSTAMP:20261124T080000Z
+DTSTART;VALUE=DATE:20261130
+DTEND;VALUE=DATE:20261131
+SUMMARY:🏃 3mi Easy Run • 3mi
+DESCRIPTION:Easy Run • 3mi • 25m - 30m\n\n3mi easy run at a conversatio
+ nal pace\n\n📲 View in the Runna app: https://club.runna.com/example
+X-WORKOUT-ESTIMATED-DURATION:1650
+END:VEVENT
+END:VCALENDAR

@@ -154,3 +154,40 @@ describe('SyncEngine', () => {
     expect(raw.prepare(`SELECT COUNT(*) AS n FROM workouts`).get()).toEqual({ n: 1203 });
   });
 });
+
+import { normaliseCalendarUrl, redactUrl, scrubSecret } from '../src/lib/import/calendar-url';
+
+describe('private calendar link handling', () => {
+  const url = 'https://cal.example.com/feeds/abc123secret456/runna.ics';
+  it('normalises webcal and rejects plain http', () => {
+    expect(normaliseCalendarUrl(' webcal://cal.example.com/x.ics ')).toBe('https://cal.example.com/x.ics');
+    expect(() => normaliseCalendarUrl('http://cal.example.com/x.ics')).toThrow(/https/);
+    expect(() => normaliseCalendarUrl('not a link')).toThrow();
+  });
+  it('redacts the link for display', () => {
+    expect(redactUrl(url)).toBe('cal.example.com/…a.ics');
+    expect(redactUrl(url)).not.toContain('abc123secret456');
+  });
+  it('scrubs every copy of the link from feed text', () => {
+    const text = `X-ORIGINAL-URL:${url}\nURL:webcal://cal.example.com/feeds/abc123secret456/runna.ics\nNOTE:cal.example.com/feeds/abc123secret456/runna.ics`;
+    expect(scrubSecret(text, url)).not.toContain('abc123secret456');
+  });
+});
+
+describe('workout details round-trip through sync', () => {
+  it('pushes calendar details as JSON and keeps provenance columns', async () => {
+    const raw = new DatabaseSync(':memory:');
+    raw.exec(migrateSql());
+    const server = fakeServer();
+    const engine = new SyncEngine(asyncDb(raw) as never, server.client as never, new ChangeBus(), USER);
+    raw.prepare(
+      `INSERT INTO plans (id, user_id, title, goal, distance_unit, start_date, end_date, week_count, status, source, created_at, updated_at, dirty)
+       VALUES ('p1', ?, 'Half', 'half_marathon', 'mi', '2026-12-14', '2027-04-04', 16, 'active', 'runna-plan-overview+calendar', ?, ?, 1)`,
+    ).run(USER, '2026-11-24T10:00:00.000Z', '2026-11-24T10:00:00.000Z');
+    insertLocalWorkout(raw, 'w1', '2026-11-24T10:00:00.000Z');
+    const details = { ics: { uid: 'UPCOMING_PLAN_WORKOUT-1', rawDescription: 'Tempo • 5.5mi…' }, match: { status: 'matched', reasons: ['same date'], candidates: [] } };
+    raw.prepare(`UPDATE workouts SET runna_uid = ?, structure_origin = 'runna-ics', details = ? WHERE id = 'w1'`).run('UPCOMING_PLAN_WORKOUT-1', JSON.stringify(details));
+    await engine.sync();
+    expect(server.table('workouts').get('w1')).toMatchObject({ runna_uid: 'UPCOMING_PLAN_WORKOUT-1', structure_origin: 'runna-ics', details });
+  });
+});

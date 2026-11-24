@@ -6,7 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useUserId } from '@/lib/auth';
 import { useLiveQuery } from '@/lib/db/provider';
 import { currentWeek, getActivePlan, getProfile, listDrafts, listWorkouts, weekStart } from '@/lib/db/repo';
-import { formatValue, longDate } from '@/lib/format';
+import { formatValue, longDate, shortDate } from '@/lib/format';
 import { useSync } from '@/lib/sync/provider';
 import { WeekStrip } from '@/features/week-strip';
 import { WorkoutHero, WorkoutRow } from '@/features/workout-row';
@@ -86,13 +86,15 @@ export default function Today() {
   const beforeStart = today < plan.startDate;
   const raceIn = plan.raceDate ? diffDays(today, plan.raceDate) : null;
 
+  const weekPct = plannedM > 0 ? Math.min(1, doneM / plannedM) : 0;
+
   return (
     <Screen title={title} subtitle={longDate(today)} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} />}>
       {draftBanner}
 
-      <Animated.View entering={FadeInDown.duration(400)}>
+      <Animated.View entering={FadeInDown.duration(450)}>
         {hero ? (
-          <WorkoutHero workout={hero} label={hero.date === today ? 'Today' : undefined} />
+          <WorkoutHero workout={hero} />
         ) : (
           <Card>
             <Text variant="heading">{today > plan.endDate ? 'Plan complete' : 'Nothing scheduled'}</Text>
@@ -103,18 +105,32 @@ export default function Today() {
         )}
       </Animated.View>
 
-      <Section title={beforeStart ? 'Week 1' : `Week ${week} of ${plan.weekCount}`}>
-        <WeekStrip start={wkStart} workouts={inWeek} />
-        <View style={styles.stats}>
-          <Stat label="This week" value={`${formatValue(doneM / unitM)}`} suffix={`/ ${formatValue(plannedM / unitM)} ${plan.distanceUnit}`} />
-          <Stat label="Sessions" value={String(completed)} suffix={`/ ${workouts.length}`} />
-          <Stat
-            label={raceIn !== null && raceIn >= 0 ? 'Race in' : beforeStart ? 'Starts in' : 'Goal'}
-            value={raceIn !== null && raceIn >= 0 ? String(raceIn) : beforeStart ? String(diffDays(today, plan.startDate)) : PLAN_GOAL_LABELS[plan.goal]}
-            suffix={(raceIn !== null && raceIn >= 0) || beforeStart ? 'days' : undefined}
-          />
+      <Animated.View entering={FadeInDown.delay(60).duration(450)} style={{ marginTop: space.xxl, gap: space.md }}>
+        <View style={styles.sectionHead}>
+          <Text variant="heading">{beforeStart ? 'First week' : 'This week'}</Text>
+          <Text variant="label" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text variant="label">{formatValue(doneM / unitM)}</Text> / {formatValue(plannedM / unitM)} {plan.distanceUnit}
+          </Text>
         </View>
-      </Section>
+        <WeekStrip start={wkStart} workouts={inWeek} />
+        <View style={[styles.track, { backgroundColor: c.surfaceRaised }]}>
+          <View style={[styles.fill, { width: `${weekPct * 100}%`, backgroundColor: c.fg }]} />
+        </View>
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(120).duration(450)}>
+        <PlanProgress
+          week={beforeStart ? 0 : week}
+          weekCount={plan.weekCount}
+          completed={completed}
+          total={workouts.length}
+          raceIn={raceIn}
+          startsIn={beforeStart ? diffDays(today, plan.startDate) : null}
+          goal={PLAN_GOAL_LABELS[plan.goal]}
+          raceDate={plan.raceDate}
+          onPress={() => router.navigate('/plan')}
+        />
+      </Animated.View>
 
       {later.length > 0 ? (
         <Section
@@ -130,7 +146,7 @@ export default function Today() {
         >
           <View style={{ gap: space.sm }}>
             {later.map((w, i) => (
-              <Animated.View key={w.id} entering={FadeInDown.delay(80 + i * 40).duration(350)}>
+              <Animated.View key={w.id} entering={FadeInDown.delay(160 + i * 50).duration(400)}>
                 <WorkoutRow workout={w} />
               </Animated.View>
             ))}
@@ -147,29 +163,71 @@ export default function Today() {
   );
 }
 
-function Stat({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
+/** Where you are in the plan: one segment per week, plus the race countdown. */
+function PlanProgress({
+  week,
+  weekCount,
+  completed,
+  total,
+  raceIn,
+  startsIn,
+  goal,
+  raceDate,
+  onPress,
+}: {
+  week: number;
+  weekCount: number;
+  completed: number;
+  total: number;
+  raceIn: number | null;
+  startsIn: number | null;
+  goal: string;
+  raceDate: string | null;
+  onPress: () => void;
+}) {
   const c = useColors();
+  const countdown = startsIn !== null ? { n: startsIn, label: 'days to start' } : raceIn !== null && raceIn >= 0 ? { n: raceIn, label: 'days to race' } : null;
   return (
-    <View style={[styles.stat, { borderColor: c.border, backgroundColor: c.surface }]}>
-      <Text variant="overline" tone="subtle" numberOfLines={1}>
-        {label}
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, flexWrap: 'wrap' }}>
-        <Text variant="metricSm" numberOfLines={1}>
-          {value}
-        </Text>
-        {suffix ? (
-          <Text variant="caption" tone="subtle" numberOfLines={1}>
-            {suffix}
+    <Touchable haptic="selection" scaleTo={0.985} onPress={onPress} style={[styles.progress, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View style={styles.sectionHead}>
+        <View style={{ gap: 2 }}>
+          <Text variant="overline" tone="subtle">
+            {goal}
           </Text>
+          <Text variant="heading">{week === 0 ? `${weekCount} weeks` : `Week ${week} of ${weekCount}`}</Text>
+        </View>
+        {countdown ? (
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text variant="metricSm" style={{ fontSize: 26, lineHeight: 30 }}>
+              {countdown.n}
+            </Text>
+            <Text variant="caption" tone="subtle">
+              {countdown.label}
+              {raceDate && countdown.label === 'days to race' ? ` · ${shortDate(raceDate)}` : ''}
+            </Text>
+          </View>
         ) : null}
       </View>
-    </View>
+      <View style={styles.segments}>
+        {Array.from({ length: weekCount }, (_, i) => {
+          const n = i + 1;
+          const bg = n < week ? c.textMuted : n === week ? c.fg : c.borderStrong;
+          return <View key={n} style={[styles.segment, { backgroundColor: bg }]} />;
+        })}
+      </View>
+      <Text variant="caption" tone="subtle">
+        {completed} of {total} sessions done
+      </Text>
+    </Touchable>
   );
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
-  stat: { flex: 1, padding: space.md, gap: space.xs, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
+  sectionHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  track: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: 3, borderRadius: 2 },
+  progress: { marginTop: space.xxl, padding: space.lg, gap: space.md, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
+  segments: { flexDirection: 'row', gap: 3 },
+  segment: { flex: 1, height: 6, borderRadius: 3 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
 });

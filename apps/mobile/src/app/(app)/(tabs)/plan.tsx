@@ -9,13 +9,14 @@ import { formatValue, fullDate, shortDate } from '@/lib/format';
 import { WorkoutRow } from '@/features/workout-row';
 import { Button, EmptyState, Icon, Screen, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors } from '@/ui/theme';
+import { radius, space, useColors, workoutColors } from '@/ui/theme';
 
 export default function PlanScreen() {
   const c = useColors();
   const insets = useInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrolled = useRef(false);
+  const offsets = useRef(new Map<number, number>());
   const today = todayLocal();
 
   const { data } = useLiveQuery(
@@ -49,7 +50,6 @@ export default function PlanScreen() {
   for (const w of workouts) byWeek.set(w.weekNumber, [...(byWeek.get(w.weekNumber) ?? []), w]);
   const weekNumbers = Array.from({ length: Math.max(plan.weekCount, ...workouts.map((w) => w.weekNumber)) }, (_, i) => i + 1);
   const completed = workouts.filter((w) => w.status === 'completed').length;
-  const progress = workouts.length ? completed / workouts.length : 0;
   const totalM = workouts.reduce((s, w) => s + (w.distanceM ?? 0), 0);
 
   return (
@@ -74,15 +74,26 @@ export default function PlanScreen() {
 
       <View style={[styles.summary, { borderColor: c.border, backgroundColor: c.surface }]}>
         <View style={styles.summaryRow}>
-          <Meta label="Start" value={shortDate(plan.startDate)} />
-          <Meta label={plan.raceDate ? 'Race' : 'End'} value={shortDate(plan.raceDate ?? plan.endDate)} />
+          <Meta label="Starts" value={shortDate(plan.startDate)} />
+          <Meta label={plan.raceDate ? 'Race day' : 'Ends'} value={shortDate(plan.raceDate ?? plan.endDate)} />
           <Meta label="Total" value={`${formatValue(Math.round(totalM / unitM))} ${plan.distanceUnit}`} />
         </View>
-        <View style={[styles.track, { backgroundColor: c.surfaceRaised }]}>
-          <View style={[styles.fill, { backgroundColor: c.fg, width: `${Math.max(progress * 100, progress > 0 ? 2 : 0)}%` }]} />
-        </View>
+        <VolumeChart
+          weeks={weekNumbers.map((n) => ({
+            n,
+            meters: (byWeek.get(n) ?? []).reduce((sum, w) => sum + (w.distanceM ?? 0), 0),
+            race: (byWeek.get(n) ?? []).some((w) => w.type === 'race'),
+          }))}
+          current={week}
+          unitM={unitM}
+          unit={plan.distanceUnit}
+          onWeek={(n) => {
+            const y = offsets.current.get(n);
+            if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+          }}
+        />
         <Text variant="caption" tone="subtle">
-          {completed} of {workouts.length} sessions done
+          {completed} of {workouts.length} sessions done · tap a week to jump to it
         </Text>
       </View>
 
@@ -97,6 +108,7 @@ export default function PlanScreen() {
             key={n}
             style={{ marginTop: space.xxl, opacity: isPast ? 0.6 : 1 }}
             onLayout={(e) => {
+              offsets.current.set(n, e.nativeEvent.layout.y);
               if (!scrolled.current && n === week && week > 1) {
                 scrolled.current = true;
                 requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 80), animated: false }));
@@ -114,7 +126,7 @@ export default function PlanScreen() {
                   </View>
                 ) : null}
               </View>
-              <Text variant="mono" tone="subtle">
+              <Text variant="caption" tone="subtle" style={{ fontVariant: ['tabular-nums'] }}>
                 {shortDate(start)} – {shortDate(addDays(start, 6))} · {formatValue(distance / unitM)} {plan.distanceUnit}
               </Text>
             </View>
@@ -145,6 +157,65 @@ export default function PlanScreen() {
         );
       })}
     </ScrollView>
+  );
+}
+
+/** Weekly volume across the plan: the build, the peak and the taper. Tap a week to jump to it. */
+function VolumeChart({
+  weeks,
+  current,
+  unitM,
+  unit,
+  onWeek,
+}: {
+  weeks: { n: number; meters: number; race: boolean }[];
+  current: number;
+  unitM: number;
+  unit: string;
+  onWeek: (n: number) => void;
+}) {
+  const c = useColors();
+  const max = Math.max(1, ...weeks.map((w) => w.meters));
+  const peak = weeks.reduce((a, w) => (w.meters > a.meters ? w : a), weeks[0]!);
+  const H = 84;
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text variant="overline" tone="subtle">
+          Weekly volume
+        </Text>
+        <Text variant="caption" tone="subtle">
+          Peak {formatValue(peak.meters / unitM)} {unit} · week {peak.n}
+        </Text>
+      </View>
+      <View style={{ height: H, flexDirection: 'row', alignItems: 'flex-end', gap: 3 }}>
+        {weeks.map((w) => {
+          // Done weeks muted, this week bright, the weeks ahead clearly visible, race week in its colour.
+          const color = w.race ? workoutColors.race : w.n === current ? c.fg : w.n < current ? c.textMuted : c.textSubtle;
+          const opacity = w.n > current && !w.race ? 0.55 : 1;
+          return (
+            <Touchable
+              key={w.n}
+              haptic="selection"
+              scaleTo={0.9}
+              onPress={() => onWeek(w.n)}
+              style={{ flex: 1, height: H, justifyContent: 'flex-end' }}
+              accessibilityLabel={`Week ${w.n}, ${formatValue(w.meters / unitM)} ${unit}`}
+            >
+              <View style={{ height: Math.max(3, (w.meters / max) * H), borderRadius: 3, backgroundColor: color, opacity }} />
+            </Touchable>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text variant="caption" tone="subtle">
+          Wk 1
+        </Text>
+        <Text variant="caption" tone="subtle">
+          Wk {weeks.length}
+        </Text>
+      </View>
+    </View>
   );
 }
 

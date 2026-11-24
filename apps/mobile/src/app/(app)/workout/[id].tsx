@@ -8,6 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
 import { getPlan, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
+import { headlinePace, runnaEstimate, SessionShape, TintedSurface } from '@/features/shape';
 import { StepList } from '@/features/steps';
 import { Button, Card, Icon, Pill, Section, Touchable, TypeBadge } from '@/ui/primitives';
 import { Text } from '@/ui/text';
@@ -54,6 +55,8 @@ export default function WorkoutDetail() {
   const sourceLines = workout.source.lines ?? [];
   const ics = workout.details?.ics ?? null;
   const watch = toWorkoutKit(workout.structure, workout.title);
+  const pace = headlinePace(workout.structure);
+  const estimate = runnaEstimate(workout);
 
   const toggleDone = async () => {
     await setWorkoutStatus(db, bus, workout.id, workout.status === 'completed' ? 'planned' : 'completed');
@@ -68,31 +71,35 @@ export default function WorkoutDetail() {
           <TypeBadge type={workout.type} />
         </View>
 
-        <Animated.View entering={FadeIn.duration(300)} style={{ marginTop: space.xl, gap: space.sm }}>
-          <Text variant="overline" tone="subtle">
-            {relativeDay(workout.date)} · Week {workout.weekNumber}
-          </Text>
-          <Text variant="display">{workout.title}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: space.sm }}>
-            <Text variant="metric" style={{ fontSize: 56, lineHeight: 60 }}>
-              {workout.distanceValue !== null ? formatValue(workout.distanceValue) : '—'}
-            </Text>
-            <Text variant="heading" tone="muted">
-              {workout.distanceUnit ?? 'open run'}
-            </Text>
-          </View>
-          {workout.status !== 'planned' ? (
-            <View style={[styles.statusRow, { backgroundColor: workout.status === 'completed' ? c.successBg : c.surfaceRaised }]}>
-              <Icon
-                name={workout.status === 'completed' ? 'checkmark.circle.fill' : 'forward.end'}
-                size={14}
-                color={workout.status === 'completed' ? c.success : c.textMuted}
-              />
-              <Text variant="label" tone={workout.status === 'completed' ? 'success' : 'muted'}>
-                {workout.status === 'completed' ? 'Completed' : 'Skipped'}
-              </Text>
+        <Animated.View entering={FadeIn.duration(350)} style={{ marginTop: space.xl }}>
+          <TintedSurface type={workout.type}>
+            <View style={{ padding: space.xl, gap: space.lg }}>
+              <View style={{ gap: space.xs }}>
+                <Text variant="label" tone="muted">
+                  {relativeDay(workout.date)} · Week {workout.weekNumber}
+                </Text>
+                <Text variant="display">{workout.title}</Text>
+              </View>
+              <SessionShape structure={workout.structure} type={workout.type} height={88} gap={3} />
+              <View style={styles.heroStats}>
+                <HeroStat value={workout.distanceValue !== null ? formatValue(workout.distanceValue) : '—'} unit={workout.distanceUnit ?? ''} label="distance" />
+                {estimate ? <HeroStat value={estimate} label="Runna estimate" /> : null}
+                {pace ? <HeroStat value={pace.value} label={pace.label} /> : null}
+              </View>
+              {workout.status !== 'planned' ? (
+                <View style={[styles.statusRow, { backgroundColor: workout.status === 'completed' ? c.successBg : c.surfaceRaised }]}>
+                  <Icon
+                    name={workout.status === 'completed' ? 'checkmark.circle.fill' : 'forward.end'}
+                    size={14}
+                    color={workout.status === 'completed' ? c.success : c.textMuted}
+                  />
+                  <Text variant="label" tone={workout.status === 'completed' ? 'success' : 'muted'}>
+                    {workout.status === 'completed' ? 'Completed' : 'Skipped'}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
+          </TintedSurface>
         </Animated.View>
 
         <Section
@@ -243,6 +250,26 @@ export default function WorkoutDetail() {
   );
 }
 
+function HeroStat({ value, unit, label }: { value: string; unit?: string; label: string }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+        <Text variant="metricSm" style={{ fontSize: 26, lineHeight: 30 }}>
+          {value}
+        </Text>
+        {unit ? (
+          <Text variant="bodyMedium" tone="muted">
+            {unit}
+          </Text>
+        ) : null}
+      </View>
+      <Text variant="caption" tone="subtle">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 function BackButton() {
   const c = useColors();
   return (
@@ -257,6 +284,7 @@ function BackButton() {
 }
 
 const styles = StyleSheet.create({
+  heroStats: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, marginTop: space.sm },

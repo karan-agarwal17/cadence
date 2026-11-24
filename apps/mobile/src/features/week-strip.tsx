@@ -5,9 +5,12 @@ import type { Workout } from '@/lib/db/repo';
 import { dayOfMonth, weekdayShort } from '@/lib/format';
 import { Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors, workoutColors } from '@/ui/theme';
+import { space, useColors, workoutColors } from '@/ui/theme';
 
-/** Seven days of a training week; each day shows its sessions as coloured bars. */
+/**
+ * A training week at a glance: today is a filled circle, days with every
+ * session done get a ring, and each session is a small mark in its type colour.
+ */
 export function WeekStrip({ start, workouts }: { start: IsoDate; workouts: Workout[] }) {
   const c = useColors();
   const today = todayLocal();
@@ -17,37 +20,47 @@ export function WeekStrip({ start, workouts }: { start: IsoDate; workouts: Worko
       {days.map((date) => {
         const items = workouts.filter((w) => w.date === date);
         const isToday = date === today;
+        const allDone = items.length > 0 && items.every((w) => w.status === 'completed');
+        const past = date < today;
         const first = items[0];
         return (
           <Touchable
             key={date}
             haptic="selection"
+            scaleTo={0.9}
             disabled={!first}
             onPress={() => first && router.push({ pathname: '/workout/[id]', params: { id: first.id } })}
-            style={[styles.day, { backgroundColor: isToday ? c.fg : c.surface, borderColor: isToday ? c.fg : c.border }]}
+            style={styles.day}
             accessibilityLabel={`${weekdayShort(date)} ${dayOfMonth(date)}${first ? `, ${first.title}` : ', rest'}`}
           >
-            <Text variant="caption" color={isToday ? c.onFg : c.textSubtle}>
+            <Text variant="caption" color={isToday ? c.text : c.textSubtle} style={{ fontSize: 11 }}>
               {weekdayShort(date).slice(0, 1)}
             </Text>
-            <Text variant="bodyMedium" color={isToday ? c.onFg : c.text} style={{ fontVariant: ['tabular-nums'] }}>
-              {dayOfMonth(date)}
-            </Text>
+            <View
+              style={[
+                styles.circle,
+                isToday && { backgroundColor: c.fg },
+                !isToday && allDone && { borderWidth: 1.5, borderColor: c.success },
+              ]}
+            >
+              <Text
+                variant="bodyMedium"
+                color={isToday ? c.onFg : past && !allDone ? c.textSubtle : c.text}
+                style={{ fontVariant: ['tabular-nums'], fontSize: 15 }}
+              >
+                {dayOfMonth(date)}
+              </Text>
+            </View>
             <View style={styles.marks}>
-              {items.length === 0 ? (
-                <View style={[styles.restMark, { backgroundColor: isToday ? c.onFg : c.borderStrong, opacity: 0.5 }]} />
-              ) : (
-                items.map((w) => (
-                  <View
-                    key={w.id}
-                    style={[
-                      styles.mark,
-                      { backgroundColor: workoutColors[w.type], opacity: w.status === 'skipped' ? 0.3 : 1 },
-                      w.status === 'completed' && { height: 6, borderRadius: 3 },
-                    ]}
-                  />
-                ))
-              )}
+              {items.map((w) => (
+                <View
+                  key={w.id}
+                  style={[
+                    styles.mark,
+                    { backgroundColor: workoutColors[w.type], opacity: w.status === 'skipped' ? 0.25 : past && w.status !== 'completed' ? 0.45 : 1 },
+                  ]}
+                />
+              ))}
             </View>
           </Touchable>
         );
@@ -57,17 +70,9 @@ export function WeekStrip({ start, workouts }: { start: IsoDate; workouts: Worko
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: 'row', gap: 6 },
-  day: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: space.sm + 2,
-    gap: 4,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderCurve: 'continuous',
-  },
-  marks: { height: 6, flexDirection: 'row', gap: 2, alignItems: 'center' },
-  mark: { width: 10, height: 4, borderRadius: 2 },
-  restMark: { width: 4, height: 4, borderRadius: 2 },
+  strip: { flexDirection: 'row', justifyContent: 'space-between' },
+  day: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: space.xs },
+  circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  marks: { height: 4, flexDirection: 'row', gap: 3 },
+  mark: { width: 12, height: 4, borderRadius: 2 },
 });

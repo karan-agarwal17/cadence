@@ -218,17 +218,20 @@ async function step(name, fn) {
       await text('Check all').click();
       await text('Save plan').click();
       await text('Week 1').waitFor({ timeout: 20000 });
+      await shot('10-plan');
     });
 
     await step('workout shows Runna steps', async () => {
       await page.getByText('Tempo 2 Miles').first().click();
       await text('From Runna calendar').waitFor({ timeout: 10000 });
+      await shot('11-workout');
     });
 
     await step('data survives a reload (offline database) and syncs', async () => {
       await page.waitForTimeout(2500);
       await page.goto(`http://localhost:${PORT}/`);
       await page.getByText('Easy Run').first().waitFor({ timeout: 30000 });
+      await shot('12-today');
       const tempo = db.workouts.find((w) => w.title === 'Tempo 2 Miles');
       if (db.plans.length !== 1 || db.workouts.length !== 32) throw new Error(`synced ${db.plans.length} plans / ${db.workouts.length} workouts`);
       if (tempo?.structure_origin !== 'runna-ics' || tempo?.structure?.kind !== 'custom') throw new Error('tempo structure not synced');
@@ -270,7 +273,7 @@ async function step(name, fn) {
       await home.getByText('Half Marathon Plan').first().waitFor({ timeout: 20000 });
       const ph = await home.getByText('Half Marathon Plan').first().boundingBox();
       if (!ph || ph.y < 91) throw new Error(`plan header top at ${ph?.y}, inside the status bar or its blur band`);
-      await home.getByRole('button', { name: 'Import a plan' }).click();
+      await home.getByRole('button', { name: 'Import a plan' }).filter({ visible: true }).first().click();
       const title = home.getByText('Import a plan', { exact: true }).last();
       await title.waitFor();
       const t = await title.boundingBox();

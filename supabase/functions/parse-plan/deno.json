@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "zod": "npm:zod@4.6.7",
+    "unpdf": "npm:unpdf@2.1.0",
+    "unpdf/pdfjs": "npm:unpdf@2.1.0/pdfjs",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.119.0"
+  }
+}

@@ -1,0 +1,386 @@
+import {
+  addDays,
+  confirmDraft,
+  PLAN_GOAL_LABELS,
+  reviewProblems,
+  setPlanStart,
+  todayLocal,
+  updateWorkout,
+  isoWeekday,
+  type ImportDraft,
+  type WorkoutPatch,
+} from '@cadence/core';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useUserId } from '@/lib/auth';
+import { useChangeBus, useDb } from '@/lib/db/provider';
+import { discardDraft, getDraft, savePlan, updateDraftReview } from '@/lib/db/repo';
+import { fullDate, shortDate } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+import { ReviewRow } from '@/features/review-row';
+import { Banner, Button, Card, Field, Icon, Section, Touchable } from '@/ui/primitives';
+import { Text } from '@/ui/text';
+import { radius, space, useColors } from '@/ui/theme';
+
+/** Monday on or after `date`. */
+function nextMonday(date: string): string {
+  const wd = isoWeekday(date);
+  return wd === 1 ? date : addDays(date, 8 - wd);
+}
+
+export default function ReviewImport() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const userId = useUserId();
+  const db = useDb();
+  const bus = useChangeBus();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+
+  const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [verified, setVerified] = useState<Set<string>>(new Set());
+  const [title, setTitle] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [previousImportAt, setPreviousImportAt] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
+
+  // Load once; after that local state is the source and every change is written through.
+  useEffect(() => {
+    void getDraft(db, id).then((row) => {
+      if (!row) {
+        setMissing(true);
+        return;
+      }
+      setDraft(row.draft);
+      setVerified(new Set(row.verified));
+      setTitle(row.planTitle ?? row.draft.plan.title);
+      setFileName(row.fileName);
+      setPreviousImportAt(row.previousImportAt);
+    });
+  }, [db, id]);
+
+  const problems = useMemo(() => (draft ? reviewProblems(draft, verified) : []), [draft, verified]);
+  const problemsByKey = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const p of problems) if (p.workoutKey) m.set(p.workoutKey, [...(m.get(p.workoutKey) ?? []), p.message]);
+    return m;
+  }, [problems]);
+
+  if (missing) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, padding: space.xl, gap: space.lg }}>
+        <Text variant="title">Import not found</Text>
+        <Text tone="muted">This draft was saved or discarded.</Text>
+        <Button title="Close" variant="secondary" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  if (!draft) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={c.text} />
+      </View>
+    );
+  }
+
+  const persist = (next: { draft?: ImportDraft; verified?: Set<string>; title?: string }) => {
+    void updateDraftReview(db, bus, id, {
+      draft: next.draft,
+      verified: next.verified ? [...next.verified] : undefined,
+      planTitle: next.title,
+    });
+  };
+
+  const editWorkout = (key: string, patch: WorkoutPatch) => {
+    const nextDraft = updateWorkout(draft, key, patch);
+    // An edited session must be checked again.
+    const nextVerified = new Set(verified);
+    nextVerified.delete(key);
+    setDraft(nextDraft);
+    setVerified(nextVerified);
+    persist({ draft: nextDraft, verified: nextVerified });
+  };
+
+  const toggleVerified = (key: string) => {
+    const next = new Set(verified);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setVerified(next);
+    persist({ verified: next });
+  };
+
+  const verifyWeek = (week: number) => {
+    const keys = draft.workouts.filter((w) => w.weekNumber === week && !(problemsByKey.get(w.key) ?? []).some((p) => !p.endsWith('not verified yet.'))).map((w) => w.key);
+    const allChecked = keys.every((k) => verified.has(k));
+    const next = new Set(verified);
+    keys.forEach((k) => (allChecked ? next.delete(k) : next.add(k)));
+    void Haptics.selectionAsync();
+    setVerified(next);
+    persist({ verified: next });
+  };
+
+  const changeStart = (start: string) => {
+    const nextDraft = setPlanStart(draft, start);
+    // Every date changed, so every session needs checking again.
+    const nextVerified = new Set<string>();
+    setDraft(nextDraft);
+    setVerified(nextVerified);
+    persist({ draft: nextDraft, verified: nextVerified });
+  };
+
+  const save = async () => {
+    const result = confirmDraft(draft, verified, { title });
+    if (!result.ok) return;
+    setSaving(true);
+    try {
+      await savePlan(db, bus, userId, id, result.plan);
+      // Best effort: record on the server that this import was confirmed.
+      void supabase.from('plan_imports').update({ status: 'confirmed', updated_at: new Date().toISOString() }).eq('id', id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.dismissAll();
+      router.navigate('/plan');
+    } catch (e) {
+      setSaving(false);
+      Alert.alert('Could not save the plan', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const discard = () => {
+    Alert.alert('Discard this import?', 'Nothing from this PDF will be saved.', [
+      { text: 'Keep reviewing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: async () => {
+          await discardDraft(db, bus, id);
+          void supabase.from('plan_imports').update({ status: 'discarded', updated_at: new Date().toISOString() }).eq('id', id);
+          router.back();
+        },
+      },
+    ]);
+  };
+
+  const total = draft.workouts.length;
+  const checked = draft.workouts.filter((w) => verified.has(w.key)).length;
+  const blocking = problems.filter((p) => !p.message.endsWith('not verified yet.'));
+  const planProblems = problems.filter((p) => !p.workoutKey);
+  const notes = draft.issues.filter((i) => i.severity !== 'error' || !i.workoutKey);
+  const needsStart = !draft.plan.startDate || draft.plan.yearSource !== 'race-date';
+  const startValue = draft.plan.startDate ?? nextMonday(todayLocal());
+  const weeks = draft.weeks.map((w) => ({ ...w, workouts: draft.workouts.filter((x) => x.weekNumber === w.number) }));
+  const extraWeeks = [...new Set(draft.workouts.map((w) => w.weekNumber))].filter((n) => !draft.weeks.some((w) => w.number === n));
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={[styles.topBar, { borderBottomColor: c.border }]}>
+        <Touchable haptic="selection" onPress={discard} style={{ padding: space.xs }}>
+          <Text variant="label" tone="danger">
+            Discard
+          </Text>
+        </Touchable>
+        <Text variant="heading">Review import</Text>
+        <Touchable haptic="selection" onPress={() => router.back()} style={{ padding: space.xs }}>
+          <Text variant="label" tone="muted">
+            Later
+          </Text>
+        </Touchable>
+      </View>
+
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + 160 }} keyboardShouldPersistTaps="handled">
+        <Card style={{ gap: space.md }}>
+          <Field label="Plan name" value={title} onChangeText={setTitle} onEndEditing={() => persist({ title })} returnKeyType="done" />
+          <View style={styles.metaRow}>
+            <Meta label="Goal" value={PLAN_GOAL_LABELS[draft.plan.goal]} />
+            <Meta label="Weeks" value={String(draft.plan.weekCount)} />
+            <Meta label="Sessions" value={String(total)} />
+          </View>
+          <View style={styles.metaRow}>
+            <Meta label="Starts" value={draft.plan.startDate ? fullDate(draft.plan.startDate, true) : '—'} />
+            <Meta label={draft.plan.raceDate ? 'Race day' : 'Ends'} value={draft.plan.raceDate ? fullDate(draft.plan.raceDate, true) : draft.plan.endDate ? fullDate(draft.plan.endDate, true) : '—'} />
+          </View>
+          <Text variant="caption" tone="subtle" numberOfLines={1}>
+            {fileName}
+          </Text>
+        </Card>
+
+        {previousImportAt ? (
+          <View style={{ marginTop: space.md }}>
+            <Banner tone="info" title="You've imported this file before" message={`First imported ${new Date(previousImportAt).toLocaleDateString()}. Saving creates a separate plan.`} />
+          </View>
+        ) : null}
+
+        {needsStart ? (
+          <Section title="Start date">
+            <Card style={{ gap: space.md }}>
+              <Text variant="body" tone="muted">
+                {draft.plan.startDate
+                  ? `The PDF prints no year, so week 1 (${draft.weeks[0]?.label}) was placed on the only nearby Monday that matches. Confirm or change it.`
+                  : `The PDF doesn't say which year week 1 (${draft.weeks[0]?.label || 'unlabelled'}) is in. Choose the Monday the plan starts.`}
+              </Text>
+              <View style={[styles.dateRow, { borderColor: c.borderStrong }]}>
+                <Touchable haptic="selection" onPress={() => changeStart(addDays(startValue, -7))} style={styles.dateBtn} accessibilityLabel="One week earlier">
+                  <Icon name="chevron.left" size={12} color={c.text} weight="semibold" />
+                </Touchable>
+                <Text variant="bodyMedium" style={{ flex: 1 }} align="center">
+                  {fullDate(startValue, true)}
+                </Text>
+                <Touchable haptic="selection" onPress={() => changeStart(addDays(startValue, 7))} style={styles.dateBtn} accessibilityLabel="One week later">
+                  <Icon name="chevron.right" size={12} color={c.text} weight="semibold" />
+                </Touchable>
+              </View>
+              {!draft.plan.startDate ? <Button title={`Start on ${shortDate(startValue)}`} variant="secondary" size="md" onPress={() => changeStart(startValue)} /> : null}
+            </Card>
+          </Section>
+        ) : null}
+
+        {notes.length > 0 ? (
+          <Section
+            title={`Import notes · ${notes.length}`}
+            action={
+              <Touchable haptic="selection" onPress={() => setShowNotes(!showNotes)}>
+                <Text variant="label" tone="muted">
+                  {showNotes ? 'Hide' : 'Show'}
+                </Text>
+              </Touchable>
+            }
+          >
+            {showNotes ? (
+              <View style={{ gap: space.sm }}>
+                {notes.map((n, i) => (
+                  <Banner key={i} tone={n.severity === 'error' ? 'danger' : n.severity === 'warning' ? 'warning' : 'info'} title={n.message} />
+                ))}
+              </View>
+            ) : null}
+          </Section>
+        ) : null}
+
+        {weeks.map((w) => (
+          <Section
+            key={w.number}
+            title={`Week ${w.number}${w.startDate ? ` · ${shortDate(w.startDate)}` : ''}${w.label ? ` · PDF: ${w.label}` : ''}`}
+            action={
+              w.workouts.length > 0 ? (
+                <Touchable haptic="none" onPress={() => verifyWeek(w.number)} style={{ paddingVertical: 2 }}>
+                  <Text variant="label" tone="muted">
+                    {w.workouts.every((x) => verified.has(x.key)) ? 'Uncheck week' : 'Check week'}
+                  </Text>
+                </Touchable>
+              ) : undefined
+            }
+          >
+            <View style={{ gap: space.sm }}>
+              {w.workouts.map((x) => (
+                <ReviewRow
+                  key={x.key}
+                  workout={x}
+                  verified={verified.has(x.key)}
+                  problems={problemsByKey.get(x.key) ?? []}
+                  expanded={expanded === x.key}
+                  onToggleExpanded={() => setExpanded(expanded === x.key ? null : x.key)}
+                  onToggleVerified={() => toggleVerified(x.key)}
+                  onChange={(patch) => editWorkout(x.key, patch)}
+                />
+              ))}
+              {w.workouts.length === 0 ? (
+                <Text variant="caption" tone="subtle">
+                  No sessions
+                </Text>
+              ) : null}
+              {w.restDays.length > 0 && w.workouts.length > 0 ? (
+                <Text variant="caption" tone="subtle">
+                  {w.restDays.length} rest day{w.restDays.length === 1 ? '' : 's'}
+                </Text>
+              ) : null}
+            </View>
+          </Section>
+        ))}
+        {extraWeeks.length > 0 ? (
+          <Section title="Moved outside the plan's weeks">
+            <View style={{ gap: space.sm }}>
+              {draft.workouts
+                .filter((x) => extraWeeks.includes(x.weekNumber))
+                .map((x) => (
+                  <ReviewRow
+                    key={x.key}
+                    workout={x}
+                    verified={verified.has(x.key)}
+                    problems={problemsByKey.get(x.key) ?? []}
+                    expanded={expanded === x.key}
+                    onToggleExpanded={() => setExpanded(expanded === x.key ? null : x.key)}
+                    onToggleVerified={() => toggleVerified(x.key)}
+                    onChange={(patch) => editWorkout(x.key, patch)}
+                  />
+                ))}
+            </View>
+          </Section>
+        ) : null}
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + space.md, backgroundColor: c.bg, borderTopColor: c.border }]}>
+        <ProgressBar value={total ? checked / total : 0} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text variant="label" tone="muted">
+            {checked} of {total} sessions checked
+          </Text>
+          {blocking.length > 0 || planProblems.length > 0 ? (
+            <Text variant="label" tone="danger">
+              {blocking.length + planProblems.length} to fix
+            </Text>
+          ) : null}
+        </View>
+        <Button
+          title={problems.length === 0 ? 'Save plan' : `Check ${total - checked} more to save`}
+          disabled={problems.length > 0}
+          loading={saving}
+          onPress={save}
+        />
+      </View>
+    </View>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text variant="overline" tone="subtle">
+        {label}
+      </Text>
+      <Text variant="bodyMedium" numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function ProgressBar({ value }: { value: number }) {
+  const c = useColors();
+  return (
+    <View style={{ height: 3, borderRadius: 2, backgroundColor: c.surfaceRaised, overflow: 'hidden' }}>
+      <Animated.View
+        layout={LinearTransition.duration(250)}
+        style={{ height: 3, borderRadius: 2, width: `${Math.round(value * 100)}%`, backgroundColor: value === 1 ? c.success : c.fg }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  metaRow: { flexDirection: 'row', gap: space.md },
+  dateRow: { flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+  dateBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
+});

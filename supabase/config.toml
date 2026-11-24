@@ -1,0 +1,7 @@
+# Minimal Supabase CLI config. Run `supabase init` to regenerate the full file;
+# keep the function settings below.
+project_id = "cadence"
+
+[functions.parse-plan]
+verify_jwt = true
+import_map = "./functions/parse-plan/deno.json"

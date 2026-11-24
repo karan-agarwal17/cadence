@@ -1,0 +1,33 @@
+{
+  "name": "@cadence/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pdf": "./src/pdf/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "parse": "node --experimental-strip-types --no-warnings scripts/parse.ts",
+    "inspect": "node --experimental-strip-types --no-warnings scripts/dump.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "unpdf": "2.1.0"
+  },
+  "peerDependenciesMeta": {
+    "unpdf": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "unpdf": "2.1.0",
+    "vitest": "5.1.0",
+    "typescript": "~6.0.3",
+    "@types/node": "^22.0.0"
+  }
+}

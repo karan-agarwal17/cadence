@@ -1,0 +1,175 @@
+import { diffDays, PLAN_GOAL_LABELS, todayLocal } from '@cadence/core';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useUserId } from '@/lib/auth';
+import { useLiveQuery } from '@/lib/db/provider';
+import { currentWeek, getActivePlan, getProfile, listDrafts, listWorkouts, weekStart } from '@/lib/db/repo';
+import { formatValue, fullDate } from '@/lib/format';
+import { useSync } from '@/lib/sync/provider';
+import { WeekStrip } from '@/features/week-strip';
+import { WorkoutHero, WorkoutRow } from '@/features/workout-row';
+import { Banner, Button, Card, EmptyState, Icon, Screen, Section, Touchable } from '@/ui/primitives';
+import { Text } from '@/ui/text';
+import { space, useColors } from '@/ui/theme';
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function Today() {
+  const userId = useUserId();
+  const c = useColors();
+  const sync = useSync();
+  const [refreshing, setRefreshing] = useState(false);
+  const today = todayLocal();
+
+  const { data } = useLiveQuery(
+    async (db) => {
+      const [plan, profile, drafts] = await Promise.all([getActivePlan(db), getProfile(db, userId), listDrafts(db)]);
+      const workouts = plan ? await listWorkouts(db, plan.id) : [];
+      return { plan, profile, drafts, workouts };
+    },
+    ['plans', 'workouts', 'profiles', 'import_drafts'],
+    [userId],
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await sync.syncNow();
+    setRefreshing(false);
+  };
+
+  const name = data?.profile.displayName?.split(' ')[0];
+  const title = name ? `${greeting()}, ${name}` : greeting();
+
+  if (!data) return <Screen title=" ">{null}</Screen>;
+
+  const { plan, workouts, drafts } = data;
+  const draftBanner =
+    drafts.length > 0 ? (
+      <Touchable haptic="selection" onPress={() => router.push({ pathname: '/import/review/[id]', params: { id: drafts[0]!.id } })} style={{ marginBottom: space.lg }}>
+        <Banner tone="info" icon="doc.text.magnifyingglass" title="An import is waiting for review" message={`${drafts[0]!.draft.plan.title} · ${drafts[0]!.verified.length}/${drafts[0]!.draft.workouts.length} sessions checked`} />
+      </Touchable>
+    ) : null;
+
+  if (!plan) {
+    return (
+      <Screen title={title} subtitle={fullDate(today)}>
+        {draftBanner}
+        <EmptyState
+          icon="doc.badge.plus"
+          title="No plan yet"
+          message="Export a plan overview PDF from Runna, then import it here. You'll check each session before it's saved."
+          action={<Button title="Import a plan" icon="plus" onPress={() => router.push('/import')} />}
+        />
+      </Screen>
+    );
+  }
+
+  const week = currentWeek(plan, today);
+  const wkStart = weekStart(plan, week);
+  const inWeek = workouts.filter((w) => diffDays(wkStart, w.date) >= 0 && diffDays(wkStart, w.date) < 7);
+  const todays = workouts.filter((w) => w.date === today);
+  const upcoming = workouts.filter((w) => w.date > today && w.status === 'planned');
+  const hero = todays.find((w) => w.status === 'planned') ?? todays[0] ?? upcoming[0] ?? null;
+  const later = upcoming.filter((w) => w.id !== hero?.id).slice(0, 3);
+
+  const plannedM = inWeek.reduce((s, w) => s + (w.distanceM ?? 0), 0);
+  const doneM = inWeek.filter((w) => w.status === 'completed').reduce((s, w) => s + (w.distanceM ?? 0), 0);
+  const unitM = plan.distanceUnit === 'km' ? 1000 : 1609.344;
+  const completed = workouts.filter((w) => w.status === 'completed').length;
+  const beforeStart = today < plan.startDate;
+  const raceIn = plan.raceDate ? diffDays(today, plan.raceDate) : null;
+
+  return (
+    <Screen title={title} subtitle={fullDate(today)} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} />}>
+      {draftBanner}
+
+      <Animated.View entering={FadeInDown.duration(400)}>
+        {hero ? (
+          <WorkoutHero workout={hero} label={hero.date === today ? 'Today' : undefined} />
+        ) : (
+          <Card>
+            <Text variant="heading">{today > plan.endDate ? 'Plan complete' : 'Nothing scheduled'}</Text>
+            <Text tone="muted" style={{ marginTop: space.xs }}>
+              {today > plan.endDate ? 'Every week of this plan is behind you. Import your next block when you are ready.' : 'No sessions left in this plan.'}
+            </Text>
+          </Card>
+        )}
+      </Animated.View>
+
+      <Section title={beforeStart ? 'Week 1' : `Week ${week} of ${plan.weekCount}`}>
+        <WeekStrip start={wkStart} workouts={inWeek} />
+        <View style={styles.stats}>
+          <Stat label="This week" value={`${formatValue(doneM / unitM)}`} suffix={`/ ${formatValue(plannedM / unitM)} ${plan.distanceUnit}`} />
+          <Stat label="Sessions" value={String(completed)} suffix={`/ ${workouts.length}`} />
+          <Stat
+            label={raceIn !== null && raceIn >= 0 ? 'Race in' : beforeStart ? 'Starts in' : 'Goal'}
+            value={raceIn !== null && raceIn >= 0 ? String(raceIn) : beforeStart ? String(diffDays(today, plan.startDate)) : PLAN_GOAL_LABELS[plan.goal]}
+            suffix={(raceIn !== null && raceIn >= 0) || beforeStart ? 'days' : undefined}
+          />
+        </View>
+      </Section>
+
+      {later.length > 0 ? (
+        <Section
+          title="Up next"
+          action={
+            <Touchable haptic="selection" onPress={() => router.navigate('/plan')} style={styles.link}>
+              <Text variant="label" tone="muted">
+                Full plan
+              </Text>
+              <Icon name="chevron.right" size={10} weight="semibold" />
+            </Touchable>
+          }
+        >
+          <View style={{ gap: space.sm }}>
+            {later.map((w, i) => (
+              <Animated.View key={w.id} entering={FadeInDown.delay(80 + i * 40).duration(350)}>
+                <WorkoutRow workout={w} />
+              </Animated.View>
+            ))}
+          </View>
+        </Section>
+      ) : null}
+
+      {sync.phase === 'offline' ? (
+        <View style={{ marginTop: space.xl }}>
+          <Banner tone="info" icon="wifi.slash" title="Offline" message="Changes are saved on this iPhone and will sync when you're back online." />
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+function Stat({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
+  const c = useColors();
+  return (
+    <View style={[styles.stat, { borderColor: c.border, backgroundColor: c.surface }]}>
+      <Text variant="overline" tone="subtle" numberOfLines={1}>
+        {label}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, flexWrap: 'wrap' }}>
+        <Text variant="metricSm" numberOfLines={1}>
+          {value}
+        </Text>
+        {suffix ? (
+          <Text variant="caption" tone="subtle" numberOfLines={1}>
+            {suffix}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stats: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
+  stat: { flex: 1, padding: space.md, gap: space.xs, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 2 },
+});

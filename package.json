@@ -1,0 +1,11 @@
+{
+  "name": "cadence",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "functions:vendor": "node scripts/vendor-core.mjs",
+    "functions:deploy": "node scripts/vendor-core.mjs && supabase functions deploy parse-plan"
+  }
+}

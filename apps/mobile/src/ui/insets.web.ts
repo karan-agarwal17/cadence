@@ -10,7 +10,15 @@ import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-conte
  * device's known safe area: Dynamic Island 59pt, notch 47pt, home indicator
  * 34pt. In a normal browser tab, Safari's own toolbars handle this, and the
  * measured values are used as they are.
+ *
+ * iOS also blurs a band below the status bar in home-screen web apps (about
+ * 30pt). Content placed there at rest looks smeared, so the top inset adds that
+ * band. The resulting position (~91pt) matches where native iOS screens start
+ * below a navigation bar.
  */
+
+/** Height of the blurred band iOS draws under the status bar in home-screen web apps. */
+const STATUS_BAR_BLUR = 32;
 
 interface Floor {
   top: number;
@@ -24,9 +32,9 @@ function computeFloor(): Floor {
   const iPhone = /iPhone|iPod/.test(navigator.userAgent) || (nav.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent) && window.screen.width < 500);
   if (!standalone || !iPhone) return { top: 0, bottom: 0 };
   const h = Math.max(window.screen.height, window.screen.width);
-  if (h >= 852) return { top: 59, bottom: 34 }; // Dynamic Island models (14 Pro and later)
-  if (h >= 812) return { top: 47, bottom: 34 }; // notch models (X to 14)
-  return { top: 20, bottom: 0 }; // home-button models (SE)
+  if (h >= 852) return { top: 59 + STATUS_BAR_BLUR, bottom: 34 }; // Dynamic Island models (14 Pro and later)
+  if (h >= 812) return { top: 47 + STATUS_BAR_BLUR, bottom: 34 }; // notch models (X to 14)
+  return { top: 20 + STATUS_BAR_BLUR, bottom: 0 }; // home-button models (SE)
 }
 
 let floor: Floor | null = null;
@@ -39,7 +47,8 @@ export function useInsets(): EdgeInsets {
   const measured = useSafeAreaInsets();
   const f = getFloor();
   return {
-    top: Math.max(measured.top, f.top),
+    // A measured inset doesn't include the blur band, so add it in standalone mode.
+    top: f.top > 0 ? Math.max(measured.top + STATUS_BAR_BLUR, f.top) : measured.top,
     bottom: Math.max(measured.bottom, f.bottom),
     left: measured.left,
     right: measured.right,

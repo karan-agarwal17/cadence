@@ -194,13 +194,13 @@ export function Screen({
   const insets = useInsets();
   const header = title ? (
     <View style={styles.header}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, gap: space.xs }}>
+        <Text variant="display">{title}</Text>
         {subtitle ? (
-          <Text variant="overline" tone="subtle" style={{ marginBottom: space.xs }}>
+          <Text variant="body" tone="muted">
             {subtitle}
           </Text>
         ) : null}
-        <Text variant="display">{title}</Text>
       </View>
       {right}
     </View>
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, alignSelf: 'flex-start' },
-  header: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: space.lg, gap: space.md },
+  header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: space.lg, gap: space.md },
   field: {
     height: 50,
     borderRadius: radius.md,

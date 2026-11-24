@@ -55,3 +55,11 @@ export function unitLabel(unit: 'm' | 'km' | 'mi' | null, value?: number): strin
   if (unit === 'm') return 'm';
   return '';
 }
+
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Monday, November 23" */
+export function longDate(date: IsoDate): string {
+  const p = parts(date);
+  return `${WEEKDAYS_LONG[p.weekday]}, ${MONTHS_LONG[p.m - 1]} ${p.d}`;
+}

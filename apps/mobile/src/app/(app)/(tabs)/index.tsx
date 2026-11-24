@@ -6,7 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useUserId } from '@/lib/auth';
 import { useLiveQuery } from '@/lib/db/provider';
 import { currentWeek, getActivePlan, getProfile, listDrafts, listWorkouts, weekStart } from '@/lib/db/repo';
-import { formatValue, fullDate } from '@/lib/format';
+import { formatValue, longDate } from '@/lib/format';
 import { useSync } from '@/lib/sync/provider';
 import { WeekStrip } from '@/features/week-strip';
 import { WorkoutHero, WorkoutRow } from '@/features/workout-row';
@@ -59,7 +59,7 @@ export default function Today() {
 
   if (!plan) {
     return (
-      <Screen title={title} subtitle={fullDate(today)}>
+      <Screen title={title} subtitle={longDate(today)}>
         {draftBanner}
         <EmptyState
           icon="doc.badge.plus"
@@ -87,7 +87,7 @@ export default function Today() {
   const raceIn = plan.raceDate ? diffDays(today, plan.raceDate) : null;
 
   return (
-    <Screen title={title} subtitle={fullDate(today)} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} />}>
+    <Screen title={title} subtitle={longDate(today)} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.textMuted} />}>
       {draftBanner}
 
       <Animated.View entering={FadeInDown.duration(400)}>

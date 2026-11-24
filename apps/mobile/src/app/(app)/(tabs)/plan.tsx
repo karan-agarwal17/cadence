@@ -59,12 +59,12 @@ export default function PlanScreen() {
       contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: insets.bottom + 120, paddingHorizontal: space.lg }}
     >
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text variant="overline" tone="subtle" style={{ marginBottom: space.xs }}>
-            {PLAN_GOAL_LABELS[plan.goal]} · {plan.weekCount} weeks
-          </Text>
+        <View style={{ flex: 1, gap: space.xs }}>
           <Text variant="display" numberOfLines={2}>
             {plan.title}
+          </Text>
+          <Text variant="body" tone="muted">
+            {PLAN_GOAL_LABELS[plan.goal]} · {plan.weekCount} weeks
           </Text>
         </View>
         <Touchable onPress={() => router.push('/import')} style={[styles.iconButton, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityLabel="Import a plan">
@@ -160,7 +160,7 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, marginBottom: space.lg },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, marginBottom: space.lg },
   iconButton: { width: 36, height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   summary: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderCurve: 'continuous' },
   summaryRow: { flexDirection: 'row' },

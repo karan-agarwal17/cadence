@@ -255,7 +255,10 @@ async function step(name, fn) {
       const greeting = home.getByText(/^Good (morning|afternoon|evening)/).first();
       await greeting.waitFor({ timeout: 30000 });
       const g = await greeting.boundingBox();
-      if (!g || g.y < 59) throw new Error(`header top at ${g?.y}, under the status bar (needs >= 59)`);
+      // Status bar (59) + iOS's blur band below it (32): nothing should sit in either at rest.
+      if (!g || g.y < 91) throw new Error(`header top at ${g?.y}, inside the status bar or its blur band (needs >= 91)`);
+      const date = await home.getByText(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), /).first().boundingBox();
+      if (!date || date.y <= g.y) throw new Error('date should sit under the title');
       const tab = await home.getByRole('tab', { name: 'Today' }).boundingBox();
       if (!tab || tab.y + tab.height > 852 - 34 + 1) throw new Error(`tab bar content at ${tab && tab.y + tab.height}, overlaps the home indicator`);
       if (tab.y + tab.height < 852 - 34 - 12) throw new Error(`tab bar floats ${852 - 34 - (tab.y + tab.height)}px above the home indicator`);
@@ -263,12 +266,12 @@ async function step(name, fn) {
       await home.getByText('Plan', { exact: true }).click();
       await home.getByText('Half Marathon Plan').first().waitFor({ timeout: 20000 });
       const ph = await home.getByText('Half Marathon Plan').first().boundingBox();
-      if (!ph || ph.y < 59) throw new Error(`plan header top at ${ph?.y}, under the status bar`);
+      if (!ph || ph.y < 91) throw new Error(`plan header top at ${ph?.y}, inside the status bar or its blur band`);
       await home.getByRole('button', { name: 'Import a plan' }).click();
       const title = home.getByText('Import a plan', { exact: true }).last();
       await title.waitFor();
       const t = await title.boundingBox();
-      if (!t || t.y < 59) throw new Error(`import sheet title at ${t?.y}, under the status bar`);
+      if (!t || t.y < 91) throw new Error(`import sheet title at ${t?.y}, inside the status bar or its blur band`);
       if (shots) await home.screenshot({ path: path.join(shots, '04-home-screen-import.png') });
       await homeCtx.close();
     });

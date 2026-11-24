@@ -12,22 +12,24 @@ import { space, useColors, useIsDark } from '@/ui/theme';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignIn() {
-  const { signInWithApple, sendEmailCode, verifyEmailCode } = useAuth();
+  const { signInWithApple, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode } = useAuth();
   const c = useColors();
   const dark = useIsDark();
   const insets = useSafeAreaInsets();
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [step, setStep] = useState<'email' | 'code'>('email');
-  const [busy, setBusy] = useState<'apple' | 'email' | 'code' | null>(null);
+  const [step, setStep] = useState<'password' | 'email' | 'code'>('password');
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState<'apple' | 'password' | 'email' | 'code' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void isAppleSignInAvailable().then(setAppleAvailable);
   }, []);
 
-  const run = async (kind: 'apple' | 'email' | 'code', fn: () => Promise<void>) => {
+  const run = async (kind: 'apple' | 'password' | 'email' | 'code', fn: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
     try {
@@ -37,6 +39,11 @@ export default function SignIn() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const submitPassword = () => {
+    if (!EMAIL_RE.test(email.trim()) || password.length < (creating ? 8 : 1)) return;
+    void run('password', () => (creating ? signUpWithPassword(email, password) : signInWithPassword(email, password)));
   };
 
   return (
@@ -71,7 +78,49 @@ export default function SignIn() {
             </View>
           ) : null}
 
-          {step === 'email' ? (
+          {step === 'password' ? (
+            <Animated.View key="password" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
+              <Field
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="username"
+              />
+              <Field
+                value={password}
+                onChangeText={setPassword}
+                placeholder={creating ? 'Choose a password (8+ characters)' : 'Password'}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete={creating ? 'new-password' : 'current-password'}
+                textContentType={creating ? 'newPassword' : 'password'}
+                returnKeyType="go"
+                onSubmitEditing={() => submitPassword()}
+              />
+              <Button
+                title={creating ? 'Create account' : 'Sign in'}
+                variant={appleAvailable ? 'secondary' : 'primary'}
+                disabled={!EMAIL_RE.test(email.trim()) || password.length < (creating ? 8 : 1)}
+                loading={busy === 'password'}
+                onPress={() => submitPassword()}
+              />
+              <View style={styles.links}>
+                <Touchable haptic="selection" onPress={() => setCreating(!creating)} style={{ padding: space.sm }}>
+                  <Text variant="label" tone="muted">
+                    {creating ? 'I have an account' : 'Create an account'}
+                  </Text>
+                </Touchable>
+                <Touchable haptic="selection" onPress={() => setStep('email')} style={{ padding: space.sm }}>
+                  <Text variant="label" tone="subtle">
+                    Email me a code
+                  </Text>
+                </Touchable>
+              </View>
+            </Animated.View>
+          ) : step === 'email' ? (
             <Animated.View key="email" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
               <Field
                 value={email}
@@ -96,6 +145,11 @@ export default function SignIn() {
                   })
                 }
               />
+              <Touchable haptic="selection" onPress={() => setStep('password')} style={{ alignSelf: 'center', padding: space.sm }}>
+                <Text variant="label" tone="muted">
+                  Use a password instead
+                </Text>
+              </Touchable>
             </Animated.View>
           ) : (
             <Animated.View key="code" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
@@ -142,4 +196,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: space.xl },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginVertical: space.xs },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },
+  links: { flexDirection: 'row', justifyContent: 'space-between' },
 });

@@ -2,6 +2,7 @@ import { haptics } from './haptics';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -272,7 +273,7 @@ export function Field({ label, error, style, ...props }: TextInputProps & { labe
             focus.set(withTiming(0, { duration: 120 }));
             props.onBlur?.(e);
           }}
-          style={[{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16 }, style]}
+          style={[{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, style]}
         />
       </Animated.View>
       {error ? (

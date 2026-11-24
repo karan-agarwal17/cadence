@@ -9,6 +9,9 @@ interface AuthContextValue {
   /** False until the stored session has been read. */
   ready: boolean;
   signInWithApple(): Promise<void>;
+  signInWithPassword(email: string, password: string): Promise<void>;
+  /** Creates the account and signs in. Requires "Confirm email" to be off in Supabase. */
+  signUpWithPassword(email: string, password: string): Promise<void>;
   sendEmailCode(email: string): Promise<void>;
   verifyEmailCode(email: string, code: string): Promise<void>;
   signOut(): Promise<void>;
@@ -68,6 +71,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .update({ display_name: name, updated_at: new Date().toISOString() })
           .eq('id', data.user.id)
           .is('display_name', null);
+      }
+    },
+    async signInWithPassword(email, password) {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message);
+    },
+    async signUpWithPassword(email, password) {
+      const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+      if (error) throw error;
+      if (!data.session) {
+        throw new Error(
+          'Account created, but Supabase is waiting for email confirmation. In Supabase, turn off Authentication → Sign In / Providers → Email → "Confirm email", then sign in.',
+        );
       }
     },
     async sendEmailCode(email) {

@@ -146,9 +146,12 @@ pnpm test
    ```
 
 4. **Auth → URL Configuration**: set the Site URL to your Vercel URL.
-   **Auth → Providers → Email**: enable it. In **Auth → Email Templates → Magic
-   Link**, include `{{ .Token }}` so the email contains the 6-digit code the app
-   asks for.
+   **Auth → Sign In / Providers → Email**: keep it enabled and turn **off**
+   "Confirm email", so you can create an account with email and password without
+   any email being sent. (Email codes need custom SMTP on newer Supabase projects,
+   because the templates are locked without it. Once SMTP is set up, add
+   `{{ .Token }}` to the Confirm signup and Magic Link templates to use the
+   "Email me a code" option.)
 5. **Auth → Providers → Apple**: enable it and add your app's bundle ID
    (`com.cadence.app`, or your own; change it in `apps/mobile/app.json`) as an
    authorised client ID. Native sign-in uses the identity token, so no services

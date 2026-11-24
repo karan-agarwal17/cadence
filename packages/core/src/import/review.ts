@@ -163,13 +163,16 @@ export function hasUserEdits(structure: WorkoutStructure | null): boolean {
 
 /**
  * True when a session needs a person to look at it before saving: something
- * is missing, the calendar match is uncertain or extra, or the importer flagged
- * it. Sessions read cleanly from both sources don't need ticking.
+ * is missing, the calendar match is uncertain or extra, the PDF and calendar
+ * disagree, or the PDF parser flagged it. Sessions matched to the calendar
+ * don't need ticking, including when Runna gives no steps for them.
  */
 export function needsAttention(draft: Pick<ImportDraft, 'issues'>, w: ImportedWorkout): boolean {
   if (!w.date || !w.type || !w.title.trim() || !w.structure) return true;
   if (w.match && (w.match.status === 'probable' || w.match.status === 'ambiguous' || w.match.status === 'ics-only')) return true;
-  return draft.issues.some((i) => i.workoutKey === w.key && i.severity !== 'info');
+  // Calendar notes (no steps for this session, a line kept as text) are shown on
+  // the session but don't need a decision: the calendar and PDF agree on it.
+  return draft.issues.some((i) => i.workoutKey === w.key && i.severity !== 'info' && !i.code.startsWith('ics.'));
 }
 
 /** What still blocks saving. Empty means the plan can be saved. */

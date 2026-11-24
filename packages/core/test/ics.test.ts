@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildTimeline } from '../src/engine/timeline.ts';
 import { toWorkoutKit } from '../src/engine/workoutkit.ts';
 import { parseIcs, unescapeText, unfold } from '../src/ics/parse-ics.ts';
-import { confirmDraft, reviewProblems, updateStep } from '../src/import/review.ts';
+import { confirmDraft, needsAttention, reviewProblems, updateStep } from '../src/import/review.ts';
 import { importPdf } from '../src/pdf/import-pdf.ts';
 import { cleanSummary, parseDescription, parseDurationRange, parseStepLine } from '../src/runna/ics-workout-parser.ts';
 import { calendarCoverage, mergeCalendar, parseRunnaCalendar, removeCalendar, resolveMatch } from '../src/runna/merge.ts';
@@ -186,6 +186,16 @@ describe('PDF + calendar merge', () => {
     const c = calendarCoverage(merged);
     expect(c).toMatchObject({ matched: 4, probable: 1, ambiguous: 0, pdfOnly: 27, icsOnly: 1, withSteps: 5 });
     expect(c.weeksWithoutDetails).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  });
+
+  it('only disagreements need a tick; calendar notes do not', () => {
+    // Matched, with an unparsed "4 x 20s strides" line: shown, but no decision needed.
+    expect(needsAttention(merged, w('w02-d6'))).toBe(false);
+    expect(needsAttention(merged, w('w01-d1'))).toBe(false);
+    // Calendar date differs from the PDF: needs a decision.
+    expect(needsAttention(merged, w('w02-d3'))).toBe(true);
+    // In the calendar but not on the PDF: needs a decision.
+    expect(needsAttention(merged, merged.workouts.find((x) => x.match?.status === 'ics-only')!)).toBe(true);
   });
 
   it('keeps PDF-only workouts as distance summaries', () => {

@@ -215,6 +215,17 @@ export default function ReviewImport() {
   const flagged = draft.workouts.filter((w) => needsAttention(draft, w));
   const flaggedChecked = flagged.filter((w) => verified.has(w.key)).length;
   const toReview = flagged.length - flaggedChecked;
+  // Flagged, unticked sessions that can be ticked (nothing missing on them).
+  const checkable = flagged.filter(
+    (w) => !verified.has(w.key) && !(problemsByKey.get(w.key) ?? []).some((p) => !p.endsWith('not verified yet.')),
+  );
+  const checkAll = () => {
+    const next = new Set(verified);
+    checkable.forEach((w) => next.add(w.key));
+    haptics.select();
+    setVerified(next);
+    persist({ verified: next });
+  };
   const blocking = problems.filter((p) => !p.message.endsWith('not verified yet.'));
   const planProblems = problems.filter((p) => !p.workoutKey);
   const notes = draft.issues.filter((i) => i.severity !== 'error' || !i.workoutKey);
@@ -383,11 +394,18 @@ export default function ReviewImport() {
               ? `All ${total} sessions imported cleanly`
               : `${flaggedChecked} of ${flagged.length} flagged session${flagged.length === 1 ? '' : 's'} checked`}
           </Text>
-          {blocking.length > 0 || planProblems.length > 0 ? (
-            <Text variant="label" tone="danger">
-              {blocking.length + planProblems.length} to fix
-            </Text>
-          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            {blocking.length > 0 || planProblems.length > 0 ? (
+              <Text variant="label" tone="danger">
+                {blocking.length + planProblems.length} to fix
+              </Text>
+            ) : null}
+            {checkable.length > 0 ? (
+              <Touchable haptic="none" onPress={checkAll} style={{ paddingVertical: 2 }} accessibilityLabel={`Check all ${checkable.length} flagged sessions`}>
+                <Text variant="label">Check all</Text>
+              </Touchable>
+            ) : null}
+          </View>
         </View>
         <View style={styles.activateRow}>
           <Text variant="label" tone="muted">

@@ -215,8 +215,7 @@ async function step(name, fn) {
       await page.getByText(/flagged sessions? checked/).waitFor();
       await text('Strength Session').click();
       await text('Remove from plan').click();
-      const n = await page.getByText('Check week', { exact: true }).count();
-      for (let i = 0; i < n; i++) await page.getByText('Check week', { exact: true }).first().click();
+      await text('Check all').click();
       await text('Save plan').click();
       await text('Week 1').waitFor({ timeout: 20000 });
     });

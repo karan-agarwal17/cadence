@@ -316,7 +316,7 @@ function Editor({
           </Touchable>
           {showRaw ? (
             <View style={[styles.source, { backgroundColor: c.bg, borderColor: c.border }]}>
-              <Text variant="mono" tone="muted" selectable style={{ fontSize: 12 }}>
+              <Text variant="code" tone="muted" selectable>
                 {workout.details.rawSummary}
                 {'\n\n'}
                 {workout.details.rawDescription}
@@ -335,7 +335,7 @@ function Editor({
           <View style={[styles.sourceBar, { backgroundColor: workout.source.color ?? c.borderStrong }]} />
           <View style={{ flex: 1 }}>
             {workout.source.lines.map((l, i) => (
-              <Text key={i} variant="mono" tone={i === 0 ? 'default' : 'muted'}>
+              <Text key={i} variant="code" tone={i === 0 ? 'default' : 'muted'}>
                 {l}
               </Text>
             ))}

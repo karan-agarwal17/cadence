@@ -229,7 +229,7 @@ function StepEditor({ step, onSave, onCancel }: { step: Step; onSave: (patch: St
     <Animated.View entering={FadeIn.duration(150)} style={[styles.editor, { borderColor: c.borderStrong, backgroundColor: c.bg }]}>
       {step.source?.text ? (
         <Text variant="caption" tone="subtle">
-          Runna: <Text variant="mono" tone="muted" style={{ fontSize: 12 }}>{step.source.text}</Text>
+          Runna: <Text variant="code" tone="muted">{step.source.text}</Text>
         </Text>
       ) : null}
       <Segmented

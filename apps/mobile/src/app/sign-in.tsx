@@ -1,13 +1,13 @@
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthCancelled, useAuth } from '@/lib/auth';
+import { AppleButton, isAppleSignInAvailable } from '@/lib/platform/apple';
 import { Logo } from '@/features/logo';
 import { Banner, Button, Field, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors, useIsDark } from '@/ui/theme';
+import { space, useColors, useIsDark } from '@/ui/theme';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,7 +24,7 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (Platform.OS === 'ios') void AppleAuthentication.isAvailableAsync().then(setAppleAvailable);
+    void isAppleSignInAvailable().then(setAppleAvailable);
   }, []);
 
   const run = async (kind: 'apple' | 'email' | 'code', fn: () => Promise<void>) => {
@@ -58,15 +58,7 @@ export default function SignIn() {
           {error ? <Banner tone="danger" title="Couldn't sign in" message={error} /> : null}
 
           {appleAvailable ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-              buttonStyle={dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-              cornerRadius={radius.md}
-              style={{ height: 50, opacity: busy ? 0.5 : 1 }}
-              onPress={() => {
-                if (!busy) void run('apple', signInWithApple);
-              }}
-            />
+            <AppleButton dark={dark} disabled={!!busy} onPress={() => void run('apple', signInWithApple)} />
           ) : null}
 
           {appleAvailable ? (

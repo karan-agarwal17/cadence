@@ -1,8 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
-import Storage from 'expo-sqlite/kv-store';
 import { AppState, Platform } from 'react-native';
 import { env } from './env';
+import { authStorage } from './platform/auth-storage';
 
 /**
  * Single Supabase client. The session is stored in SQLite-backed key-value
@@ -10,7 +10,7 @@ import { env } from './env';
  */
 export const supabase = createClient(env.supabaseUrl || 'http://localhost', env.supabaseAnonKey || 'missing', {
   auth: {
-    storage: Storage,
+    ...(authStorage ? { storage: authStorage } : {}),
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

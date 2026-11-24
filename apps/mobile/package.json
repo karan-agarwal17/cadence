@@ -40,7 +40,8 @@
     "@expo-google-fonts/geist-mono": "0.4.3",
     "react-native-url-polyfill": "4.0.0",
     "expo-dev-client": "~58.0.21",
-    "expo-secure-store": "~58.0.3"
+    "expo-secure-store": "~58.0.3",
+    "lucide-react": "1.70.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -53,7 +54,9 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "lint": "eslint src test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:web": "expo export --platform web && node scripts/web-postbuild.mjs",
+    "preview:web": "node scripts/serve-web.mjs"
   },
   "private": true
 }

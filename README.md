@@ -63,6 +63,55 @@ Keychain (if you choose), fetched directly from the phone, scrubbed from the
 downloaded text, shown only in redacted form, and never sent to Supabase or
 written to the database, logs or bundle.
 
+## Run it on your iPhone for free: the web app on Vercel
+
+The same Expo code builds a website. Added to the iPhone home screen, it runs
+full-screen like an app, with no App Store and no Apple Developer fee. Your plans
+are stored on the phone in an in-browser SQLite database and synced to Supabase.
+
+**What the web version does:** sign in with an email code; import PDFs and Runna
+calendar files or links; review and edit; follow plans offline once loaded.
+**What it can't do (needs the native app):** Sign in with Apple, background GPS,
+Apple Watch / WorkoutKit, Apple Health, haptics.
+
+### Deploy
+
+1. Set up Supabase first (steps 1–5 under **Setup** below).
+2. In Vercel, add a new project and import `karan-agarwal17/cadence`. Leave the
+   root directory as the repository root; `vercel.json` provides the build
+   command, output folder, routing and headers. Framework preset: **Other**.
+3. Add two environment variables (Production and Preview):
+   `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+   Both are public by design; access is enforced by row-level security.
+4. Deploy. Then, on your iPhone, open the site in **Safari**, tap **Share →
+   Add to Home Screen**, and open Cadence from the home screen.
+
+To try the web build locally:
+
+```bash
+cd apps/mobile && pnpm build:web && pnpm preview:web
+```
+
+Then open http://localhost:8081.
+
+### How the web build works
+* `vercel.json` sends the `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` headers. SQLite in the browser
+  needs `SharedArrayBuffer`, which only works with these headers, and Safari
+  supports only `require-corp`.
+* `scripts/web-postbuild.mjs` adds the home-screen tags (full-screen, status bar,
+  icon, manifest, safe-area viewport) and registers `public/sw.js`, which caches
+  the app shell so it opens offline.
+* Platform differences live in `*.web.ts(x)` files next to their iOS
+  counterparts: icons (Lucide instead of SF Symbols), dialogs, tabs, Apple
+  sign-in, session storage and file reading.
+* **Calendar links on the web:** browsers can't download Runna's feed directly
+  (CORS), so the link is sent once over HTTPS to the `fetch-calendar` Supabase
+  function. That function requires sign-in, accepts only public `https` hosts,
+  doesn't follow redirects to internal addresses, caps time and size, returns only
+  calendar data, and never logs, stores or echoes the link. The web app never
+  remembers the link. Uploading the `.ics` file avoids sending the link anywhere.
+
 ## Setup
 
 Requirements: Node 22, pnpm 10, a Supabase project, an Apple Developer account
@@ -90,13 +139,14 @@ pnpm test
    supabase db push
    ```
 
-3. Deploy the import function. This copies `packages/core` into the function bundle first:
+3. Deploy the functions (`parse-plan`, and `fetch-calendar` for the web app). This copies `packages/core` into the function bundle first:
 
    ```bash
    pnpm functions:deploy
    ```
 
-4. **Auth → Providers → Email**: enable it. In **Auth → Email Templates → Magic
+4. **Auth → URL Configuration**: set the Site URL to your Vercel URL.
+   **Auth → Providers → Email**: enable it. In **Auth → Email Templates → Magic
    Link**, include `{{ .Token }}` so the email contains the 6-digit code the app
    asks for.
 5. **Auth → Providers → Apple**: enable it and add your app's bundle ID

@@ -1,5 +1,5 @@
 import { addDays, hasUserEdits, toWorkoutKit } from '@cadence/core';
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/ui/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -57,7 +57,7 @@ export default function WorkoutDetail() {
 
   const toggleDone = async () => {
     await setWorkoutStatus(db, bus, workout.id, workout.status === 'completed' ? 'planned' : 'completed');
-    if (workout.status !== 'completed') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (workout.status !== 'completed') haptics.success();
   };
 
   return (
@@ -188,7 +188,7 @@ export default function WorkoutDetail() {
           >
             {showRaw ? (
               <View style={[styles.source, { borderColor: c.border, backgroundColor: c.surface }]}>
-                <Text variant="mono" tone="muted" selectable style={{ fontSize: 12, flex: 1 }}>
+                <Text variant="code" tone="muted" selectable style={{ flex: 1 }}>
                   {ics.rawSummary}
                   {'\n\n'}
                   {ics.rawDescription}
@@ -209,7 +209,7 @@ export default function WorkoutDetail() {
               <View style={[styles.sourceBar, { backgroundColor: workout.source.color ?? c.borderStrong }]} />
               <View style={{ flex: 1, gap: 2 }}>
                 {sourceLines.map((line, i) => (
-                  <Text key={i} variant="mono" tone={i === 0 ? 'default' : 'muted'}>
+                  <Text key={i} variant="code" tone={i === 0 ? 'default' : 'muted'}>
                     {line}
                   </Text>
                 ))}

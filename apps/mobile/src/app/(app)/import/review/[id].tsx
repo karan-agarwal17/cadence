@@ -19,10 +19,11 @@ import {
   type ImportDraft,
   type WorkoutPatch,
 } from '@cadence/core';
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/ui/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { confirm, notify } from '@/ui/dialog';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserId } from '@/lib/auth';
@@ -30,9 +31,9 @@ import { useChangeBus, useDb } from '@/lib/db/provider';
 import { discardDraft, getDraft, savePlan, updateDraftReview } from '@/lib/db/repo';
 import { fullDate, shortDate } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { CalendarError, fetchCalendar, forgetCalendarUrl, getSavedCalendarUrl, pickCalendarFile, redactUrl, saveCalendarUrl } from '@/lib/import/calendar';
+import { CalendarError, canRememberCalendarLink, fetchCalendar, forgetCalendarUrl, getSavedCalendarUrl, pickCalendarFile, redactUrl, saveCalendarUrl } from '@/lib/import/calendar';
 import { ReviewRow, type ReviewRowActions } from '@/features/review-row';
-import { Banner, Button, Card, Field, Icon, Section, Touchable } from '@/ui/primitives';
+import { Banner, Button, Card, Field, Icon, Section, Toggle, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
 import { radius, space, useColors } from '@/ui/theme';
 
@@ -131,7 +132,7 @@ export default function ReviewImport() {
     const allChecked = keys.every((k) => verified.has(k));
     const next = new Set(verified);
     keys.forEach((k) => (allChecked ? next.delete(k) : next.add(k)));
-    void Haptics.selectionAsync();
+    haptics.select();
     setVerified(next);
     persist({ verified: next });
   };
@@ -153,28 +154,21 @@ export default function ReviewImport() {
       await savePlan(db, bus, userId, id, result.plan, { activate });
       // Best effort: record on the server that this import was confirmed.
       void supabase.from('plan_imports').update({ status: 'confirmed', updated_at: new Date().toISOString() }).eq('id', id);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      haptics.success();
       router.dismissAll();
       router.navigate(activate ? '/plan' : '/profile');
     } catch (e) {
       setSaving(false);
-      Alert.alert('Could not save the plan', e instanceof Error ? e.message : String(e));
+      notify('Could not save the plan', e instanceof Error ? e.message : String(e));
     }
   };
 
-  const discard = () => {
-    Alert.alert('Discard this import?', 'Nothing from this PDF will be saved.', [
-      { text: 'Keep reviewing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: async () => {
-          await discardDraft(db, bus, id);
-          void supabase.from('plan_imports').update({ status: 'discarded', updated_at: new Date().toISOString() }).eq('id', id);
-          router.back();
-        },
-      },
-    ]);
+  const discard = async () => {
+    const ok = await confirm({ title: 'Discard this import?', message: 'Nothing from this PDF will be saved.', confirmLabel: 'Discard', cancelLabel: 'Keep reviewing', destructive: true });
+    if (!ok) return;
+    await discardDraft(db, bus, id);
+    void supabase.from('plan_imports').update({ status: 'discarded', updated_at: new Date().toISOString() }).eq('id', id);
+    router.back();
   };
 
   const applyCalendar = (parsed: ParsedCalendar, label: string) => {
@@ -184,7 +178,7 @@ export default function ReviewImport() {
     setDraft(nextDraft);
     setVerified(nextVerified);
     persist({ draft: nextDraft, verified: nextVerified });
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptics.success();
   };
 
   const dropCalendar = () => {
@@ -389,7 +383,7 @@ export default function ReviewImport() {
           <Text variant="label" tone="muted">
             Show on Today (make active)
           </Text>
-          <Switch value={activate} onValueChange={setActivate} />
+          <Toggle value={activate} onValueChange={setActivate} />
         </View>
         <Button
           title={problems.length === 0 ? 'Save plan' : `Check ${total - checked} more to save`}
@@ -510,13 +504,15 @@ function CalendarSection({
               autoCorrect={false}
               textContentType="none"
             />
-            <View style={styles.activateRow}>
-              <Text variant="caption" tone="muted">
-                Remember on this iPhone (Keychain)
-              </Text>
-              <Switch value={remember} onValueChange={setRemember} />
-            </View>
-            <Button title="Download from link" size="md" disabled={disabled || busy || link.trim().length < 10} loading={busy} onPress={() => fromLink(link, remember)} />
+            {canRememberCalendarLink ? (
+              <View style={styles.activateRow}>
+                <Text variant="caption" tone="muted">
+                  Remember on this iPhone (Keychain)
+                </Text>
+                <Toggle value={remember} onValueChange={setRemember} />
+              </View>
+            ) : null}
+            <Button title="Download from link" size="md" disabled={disabled || busy || link.trim().length < 10} loading={busy} onPress={() => fromLink(link, canRememberCalendarLink && remember)} />
             {saved ? (
               <Button
                 title="Forget saved link"
@@ -529,7 +525,9 @@ function CalendarSection({
               />
             ) : null}
             <Text variant="caption" tone="subtle">
-              In Runna: Profile → Connected Apps & Devices → Connect Calendar → Other Calendar. The link is private: it’s downloaded straight from this iPhone and never sent to the Cadence server.
+              {canRememberCalendarLink
+                ? 'In Runna: Profile → Connected Apps & Devices → Connect Calendar → Other Calendar. The link is private: it’s downloaded straight from this iPhone and never sent to the Cadence server.'
+                : 'In Runna: Profile → Connected Apps & Devices → Connect Calendar → Other Calendar. The link is private: it’s passed once over HTTPS to your own Supabase function to download the feed, and is never saved or logged.'}
             </Text>
             {disabled ? (
               <Text variant="caption" tone="warning">

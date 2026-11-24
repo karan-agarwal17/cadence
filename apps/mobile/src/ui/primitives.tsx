@@ -1,11 +1,11 @@
-import * as Haptics from 'expo-haptics';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { haptics } from './haptics';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   TextInput,
   View,
   type PressableProps,
@@ -19,6 +19,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkoutType } from '@cadence/core';
 import { WORKOUT_TYPE_LABELS } from '@cadence/core';
+import { Glyph } from './icon';
+import type { IconName, IconWeight } from './icon-names';
 import { Text } from './text';
 import { fonts, radius, space, useColors, workoutColors } from './theme';
 
@@ -48,8 +50,8 @@ export function Touchable({
         rest.onPressOut?.(e);
       }}
       onPress={(e) => {
-        if (haptic === 'light') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        else if (haptic === 'selection') void Haptics.selectionAsync();
+        if (haptic === 'light') haptics.light();
+        else if (haptic === 'selection') haptics.select();
         onPress?.(e);
       }}
       style={[animated, style]}
@@ -74,7 +76,7 @@ export function Button({
   variant?: ButtonVariant;
   disabled?: boolean;
   loading?: boolean;
-  icon?: SymbolViewProps['name'];
+  icon?: IconName;
   size?: 'md' | 'lg';
   style?: StyleProp<ViewStyle>;
 }) {
@@ -99,7 +101,7 @@ export function Button({
         <ActivityIndicator color={fg} />
       ) : (
         <View style={styles.row}>
-          {icon ? <SymbolView name={icon} size={16} tintColor={fg} weight="semibold" /> : null}
+          {icon ? <Glyph name={icon} size={16} color={fg} weight="semibold" /> : null}
           <Text variant="bodyMedium" color={fg} style={{ fontFamily: fonts.semibold }}>
             {title}
           </Text>
@@ -123,9 +125,9 @@ export function Divider({ inset = 0 }: { inset?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: inset }} />;
 }
 
-export function Icon({ name, size = 18, color, weight = 'regular' }: { name: SymbolViewProps['name']; size?: number; color?: string; weight?: SymbolViewProps['weight'] }) {
+export function Icon({ name, size = 18, color, weight = 'regular' }: { name: IconName; size?: number; color?: string; weight?: IconWeight }) {
   const c = useColors();
-  return <SymbolView name={name} size={size} tintColor={color ?? c.textMuted} weight={weight} />;
+  return <Glyph name={name} size={size} color={color ?? c.textMuted} weight={weight} />;
 }
 
 export function TypeDot({ type, size = 8 }: { type: WorkoutType | null; size?: number }) {
@@ -282,14 +284,14 @@ export function Field({ label, error, style, ...props }: TextInputProps & { labe
   );
 }
 
-export function Banner({ tone, title, message, icon }: { tone: 'warning' | 'danger' | 'info' | 'success'; title: string; message?: string; icon?: SymbolViewProps['name'] }) {
+export function Banner({ tone, title, message, icon }: { tone: 'warning' | 'danger' | 'info' | 'success'; title: string; message?: string; icon?: IconName }) {
   const c = useColors();
   const fg = { warning: c.warning, danger: c.danger, info: c.info, success: c.success }[tone];
   const bg = { warning: c.warningBg, danger: c.dangerBg, info: c.infoBg, success: c.successBg }[tone];
-  const defaultIcon = { warning: 'exclamationmark.triangle', danger: 'xmark.octagon', info: 'info.circle', success: 'checkmark.circle' }[tone] as SymbolViewProps['name'];
+  const defaultIcon = { warning: 'exclamationmark.triangle', danger: 'xmark.octagon', info: 'info.circle', success: 'checkmark.circle' }[tone] as IconName;
   return (
     <View style={[styles.banner, { backgroundColor: bg }]}>
-      <SymbolView name={icon ?? defaultIcon} size={16} tintColor={fg} weight="medium" />
+      <Glyph name={icon ?? defaultIcon} size={16} color={fg} weight="medium" />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="label" color={fg}>
           {title}
@@ -304,12 +306,12 @@ export function Banner({ tone, title, message, icon }: { tone: 'warning' | 'dang
   );
 }
 
-export function EmptyState({ icon, title, message, action }: { icon: SymbolViewProps['name']; title: string; message: string; action?: ReactNode }) {
+export function EmptyState({ icon, title, message, action }: { icon: IconName; title: string; message: string; action?: ReactNode }) {
   const c = useColors();
   return (
     <View style={[styles.empty, { borderColor: c.border }]}>
       <View style={[styles.emptyIcon, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
-        <SymbolView name={icon} size={22} tintColor={c.text} weight="medium" />
+        <Glyph name={icon} size={22} color={c.text} weight="medium" />
       </View>
       <Text variant="heading" align="center">
         {title}
@@ -334,7 +336,7 @@ export function ListRow({
   title: string;
   detail?: string;
   value?: string;
-  icon?: SymbolViewProps['name'];
+  icon?: IconName;
   onPress?: () => void;
   chevron?: boolean;
   destructive?: boolean;
@@ -342,7 +344,7 @@ export function ListRow({
   const c = useColors();
   const content = (
     <View style={styles.listRow}>
-      {icon ? <SymbolView name={icon} size={17} tintColor={destructive ? c.danger : c.textMuted} /> : null}
+      {icon ? <Glyph name={icon} size={17} color={destructive ? c.danger : c.textMuted} /> : null}
       <View style={{ flex: 1 }}>
         <Text variant="bodyMedium" tone={destructive ? 'danger' : 'default'}>
           {title}
@@ -358,7 +360,7 @@ export function ListRow({
           {value}
         </Text>
       ) : null}
-      {chevron ? <SymbolView name="chevron.right" size={12} tintColor={c.textSubtle} weight="semibold" /> : null}
+      {chevron ? <Glyph name="chevron.right" size={12} color={c.textSubtle} weight="semibold" /> : null}
     </View>
   );
   return onPress ? (
@@ -367,6 +369,24 @@ export function ListRow({
     </Touchable>
   ) : (
     content
+  );
+}
+
+/** Monochrome switch that matches the theme on iOS and the web. */
+export function Toggle({ value, onValueChange }: { value: boolean; onValueChange: (v: boolean) => void }) {
+  const c = useColors();
+  return (
+    <Switch
+      value={value}
+      onValueChange={(v) => {
+        haptics.select();
+        onValueChange(v);
+      }}
+      trackColor={{ false: c.borderStrong, true: c.fg }}
+      thumbColor={value ? c.bg : c.text}
+      ios_backgroundColor={c.borderStrong}
+      {...({ activeThumbColor: c.bg } as object)}
+    />
   );
 }
 

@@ -1,7 +1,7 @@
 import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
 import { fonts, useColors, type Colors } from './theme';
 
-type Variant = 'display' | 'title' | 'heading' | 'body' | 'bodyMedium' | 'label' | 'caption' | 'overline' | 'metric' | 'metricSm' | 'mono';
+type Variant = 'display' | 'title' | 'heading' | 'body' | 'bodyMedium' | 'label' | 'caption' | 'overline' | 'metric' | 'metricSm' | 'mono' | 'code';
 type Tone = 'default' | 'muted' | 'subtle' | 'inverse' | 'success' | 'warning' | 'danger' | 'info';
 
 const variants: Record<Variant, TextStyle> = {
@@ -13,9 +13,12 @@ const variants: Record<Variant, TextStyle> = {
   label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, letterSpacing: -0.05 },
   caption: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
   overline: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase' },
-  metric: { fontFamily: fonts.monoMedium, fontSize: 40, lineHeight: 44, letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
-  metricSm: { fontFamily: fonts.monoMedium, fontSize: 20, lineHeight: 24, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  mono: { fontFamily: fonts.mono, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  metric: { fontFamily: fonts.semibold, fontSize: 40, lineHeight: 44, letterSpacing: -1.6, fontVariant: ['tabular-nums'] },
+  metricSm: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 24, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  /** Numbers and measurements: Geist with tabular figures. */
+  mono: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19, letterSpacing: -0.1, fontVariant: ['tabular-nums'] },
+  /** Verbatim source text (PDF lines, Runna descriptions): true monospace. */
+  code: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17 },
 };
 
 function toneColor(c: Colors, tone: Tone): string {

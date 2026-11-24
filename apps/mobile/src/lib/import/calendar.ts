@@ -1,6 +1,6 @@
 import { IcsFormatError, parseRunnaCalendar, type ParsedCalendar } from '@cadence/core';
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { readText } from '../platform/files';
 import * as SecureStore from 'expo-secure-store';
 import { CalendarError, normaliseCalendarUrl, redactUrl, scrubSecret } from './calendar-url';
 
@@ -21,6 +21,9 @@ const FETCH_TIMEOUT_MS = 20_000;
 export { CalendarError };
 
 export { normaliseCalendarUrl, redactUrl, scrubSecret } from './calendar-url';
+
+/** iOS keeps the link in the Keychain. */
+export const canRememberCalendarLink = true;
 
 const keyFor = (userId: string) => `runna_calendar_url.${userId}`;
 
@@ -82,6 +85,6 @@ export async function pickCalendarFile(): Promise<{ parsed: ParsedCalendar; labe
   if (result.canceled || !result.assets[0]) return null;
   const asset = result.assets[0];
   if ((asset.size ?? 0) > MAX_BYTES) throw new CalendarError('The file is unexpectedly large.');
-  const text = await new File(asset.uri).text();
+  const text = await readText({ uri: asset.uri, name: asset.name, size: asset.size ?? null, webFile: asset.file });
   return parse(text, asset.name);
 }

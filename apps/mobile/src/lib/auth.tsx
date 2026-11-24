@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AppleSignInCancelled, requestAppleCredential } from './platform/apple';
 import { supabase } from './supabase';
 
 interface AuthContextValue {
@@ -45,14 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Apple receives the SHA-256 of the nonce; Supabase checks the raw value.
       const rawNonce = Crypto.randomUUID();
       const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
-      let credential: AppleAuthentication.AppleAuthenticationCredential;
+      let credential: { identityToken: string | null; fullName: string };
       try {
-        credential = await AppleAuthentication.signInAsync({
-          requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
-          nonce: hashedNonce,
-        });
+        credential = await requestAppleCredential(hashedNonce);
       } catch (e) {
-        if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled();
+        if (e instanceof AppleSignInCancelled) throw new AuthCancelled();
         throw e;
       }
       if (!credential.identityToken) throw new Error('Apple did not return an identity token.');
@@ -63,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
       // Apple shares the name only on first sign-in; keep it.
-      const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
+      const name = credential.fullName;
       if (name && data.user) {
         await supabase.auth.updateUser({ data: { full_name: name } });
         await supabase

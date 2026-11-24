@@ -1,22 +1,18 @@
 import { importDraftSchema, type ImportDraft } from '@cadence/core';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { readBytes, type PickedFile } from '../platform/files';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '../supabase';
 
-export interface PickedPdf {
-  uri: string;
-  name: string;
-  size: number | null;
-}
+export type PickedPdf = PickedFile;
 
 export async function pickPdf(): Promise<PickedPdf | null> {
   const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true, multiple: false });
   if (result.canceled) return null;
   const asset = result.assets[0];
   if (!asset) return null;
-  return { uri: asset.uri, name: asset.name, size: asset.size ?? null };
+  return { uri: asset.uri, name: asset.name, size: asset.size ?? null, webFile: asset.file };
 }
 
 export class ImportError extends Error {
@@ -41,7 +37,7 @@ export interface ParsedImport {
  * offline.
  */
 export async function uploadAndParse(file: PickedPdf, userId: string, onStage: (stage: 'uploading' | 'parsing') => void): Promise<ParsedImport> {
-  const bytes = new Uint8Array(await new File(file.uri).arrayBuffer());
+  const bytes = await readBytes(file);
   if (bytes.byteLength > 10 * 1024 * 1024) throw new ImportError('The PDF must be smaller than 10 MB.', 'file_size');
 
   onStage('uploading');

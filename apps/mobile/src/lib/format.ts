@@ -41,8 +41,12 @@ export function dayOfMonth(date: IsoDate): number {
   return parts(date).d;
 }
 
+/**
+ * Up to two decimals, trailing zeros dropped: 1.25 -> "1.25", 0.12 -> "0.12",
+ * 13.1 -> "13.1", 12 -> "12". Runna's stated distances are never rounded away.
+ */
 export function formatValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, '');
+  return String(Number(value.toFixed(2)));
 }
 
 export function unitLabel(unit: 'm' | 'km' | 'mi' | null, value?: number): string {

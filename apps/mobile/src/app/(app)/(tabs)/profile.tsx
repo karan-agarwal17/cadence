@@ -1,12 +1,14 @@
 import { PLAN_GOAL_LABELS } from '@cadence/core';
 import { router } from 'expo-router';
-import { ActionSheetIOS, Alert, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { confirm } from '@/ui/dialog';
 import { useAuth, useUserId } from '@/lib/auth';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
 import { countPendingChanges, deletePlan, getProfile, listDrafts, listPlans, setPlanStatus, type Plan } from '@/lib/db/repo';
 import { shortDate } from '@/lib/format';
 import { useSync } from '@/lib/sync/provider';
-import { Card, Divider, ListRow, Pill, Screen, Section } from '@/ui/primitives';
+import { Button, Card, Divider, ListRow, Pill, Screen, Section } from '@/ui/primitives';
 import { Text } from '@/ui/text';
 import { space, useColors } from '@/ui/theme';
 
@@ -39,34 +41,28 @@ export default function Profile() {
   const email = session?.user.email ?? null;
   const name = data?.profile.displayName ?? email ?? 'Runner';
 
-  const planActions = (plan: Plan) => {
-    const options = [plan.status === 'active' ? 'Archive' : 'Make active', 'Delete plan', 'Cancel'];
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: plan.title, options, destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-      (i) => {
-        if (i === 0) void setPlanStatus(db, bus, plan.id, plan.status === 'active' ? 'archived' : 'active');
-        if (i === 1) {
-          Alert.alert('Delete plan?', 'This removes the plan and its sessions from all your devices.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => void deletePlan(db, bus, plan.id) },
-          ]);
-        }
-      },
-    );
+  const [openPlan, setOpenPlan] = useState<string | null>(null);
+
+  const removePlan = async (plan: Plan) => {
+    const ok = await confirm({ title: `Delete "${plan.title}"?`, message: 'This removes the plan and its sessions from all your devices.', confirmLabel: 'Delete', destructive: true });
+    if (ok) {
+      await deletePlan(db, bus, plan.id);
+      setOpenPlan(null);
+    }
   };
 
-  const confirmSignOut = () => {
+  const confirmSignOut = async () => {
     const pending = data?.pending ?? 0;
-    Alert.alert(
-      'Sign out?',
-      pending > 0
-        ? `${pending} change${pending === 1 ? '' : 's'} haven't synced yet. They stay on this iPhone and sync next time you sign in.`
-        : 'Your data stays in your account.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
-      ],
-    );
+    const ok = await confirm({
+      title: 'Sign out?',
+      message:
+        pending > 0
+          ? `${pending} change${pending === 1 ? '' : 's'} haven't synced yet. They stay on this device and sync next time you sign in.`
+          : 'Your data stays in your account.',
+      confirmLabel: 'Sign out',
+      destructive: true,
+    });
+    if (ok) await signOut();
   };
 
   const syncLabel =
@@ -103,8 +99,23 @@ export default function Profile() {
                   title={p.title}
                   detail={`${PLAN_GOAL_LABELS[p.goal]} · ${shortDate(p.startDate)} – ${shortDate(p.raceDate ?? p.endDate)}`}
                   value={p.status === 'active' ? 'Active' : p.status === 'archived' ? 'Archived' : 'Done'}
-                  onPress={() => planActions(p)}
+                  onPress={() => setOpenPlan(openPlan === p.id ? null : p.id)}
                 />
+                {openPlan === p.id ? (
+                  <View style={styles.planActions}>
+                    <Button
+                      title={p.status === 'active' ? 'Archive' : 'Make active'}
+                      variant="secondary"
+                      size="md"
+                      style={{ flex: 1 }}
+                      onPress={async () => {
+                        await setPlanStatus(db, bus, p.id, p.status === 'active' ? 'archived' : 'active');
+                        setOpenPlan(null);
+                      }}
+                    />
+                    <Button title="Delete" variant="danger" size="md" style={{ flex: 1 }} onPress={() => removePlan(p)} />
+                  </View>
+                ) : null}
               </View>
             ))
           ) : (
@@ -159,5 +170,6 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  planActions: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.md },
   syncRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
 });

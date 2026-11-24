@@ -4,6 +4,8 @@ import { ChangeBus } from '../src/lib/db/changes';
 import { migrateSql } from './migrate-sql';
 import { SyncEngine } from '../src/lib/sync/engine';
 
+import { normaliseCalendarUrl, redactUrl, scrubSecret } from '../src/lib/import/calendar-url';
+
 /** expo-sqlite's async API over node:sqlite, enough for the sync engine. */
 function asyncDb(raw: DatabaseSync) {
   return {
@@ -154,8 +156,6 @@ describe('SyncEngine', () => {
     expect(raw.prepare(`SELECT COUNT(*) AS n FROM workouts`).get()).toEqual({ n: 1203 });
   });
 });
-
-import { normaliseCalendarUrl, redactUrl, scrubSecret } from '../src/lib/import/calendar-url';
 
 describe('private calendar link handling', () => {
   const url = 'https://cal.example.com/feeds/abc123secret456/runna.ics';

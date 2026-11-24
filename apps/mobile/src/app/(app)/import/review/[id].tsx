@@ -1,3 +1,4 @@
+import { useInsets, useModalTopInset } from '@/ui/insets';
 import {
   addDays,
   calendarCoverage,
@@ -25,7 +26,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { confirm, notify } from '@/ui/dialog';
 import Animated, { LinearTransition } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserId } from '@/lib/auth';
 import { useChangeBus, useDb } from '@/lib/db/provider';
 import { discardDraft, getDraft, savePlan, updateDraftReview } from '@/lib/db/repo';
@@ -49,7 +49,8 @@ export default function ReviewImport() {
   const db = useDb();
   const bus = useChangeBus();
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
+  const modalTop = useModalTopInset();
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [verified, setVerified] = useState<Set<string>>(new Set());
@@ -219,7 +220,7 @@ export default function ReviewImport() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={[styles.topBar, { borderBottomColor: c.border }]}>
+      <View style={[styles.topBar, { borderBottomColor: c.border, paddingTop: modalTop + space.md }]}>
         <Touchable haptic="selection" onPress={discard} style={{ padding: space.xs }}>
           <Text variant="label" tone="danger">
             Discard

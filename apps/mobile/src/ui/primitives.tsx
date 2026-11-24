@@ -1,3 +1,4 @@
+import { useInsets } from './insets';
 import { haptics } from './haptics';
 import type { ReactNode } from 'react';
 import {
@@ -17,7 +18,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WorkoutType } from '@cadence/core';
 import { WORKOUT_TYPE_LABELS } from '@cadence/core';
 import { Glyph } from './icon';
@@ -40,6 +40,8 @@ export function Touchable({
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <AnimatedPressable
+      // Everything tappable is announced as a button unless the caller says otherwise (e.g. tab, checkbox).
+      accessibilityRole="button"
       {...rest}
       disabled={disabled}
       onPressIn={(e) => {
@@ -189,7 +191,7 @@ export function Screen({
   edges?: 'top' | 'none';
 } & Omit<ScrollViewProps, 'refreshControl' | 'contentContainerStyle'>) {
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const header = title ? (
     <View style={styles.header}>
       <View style={{ flex: 1 }}>

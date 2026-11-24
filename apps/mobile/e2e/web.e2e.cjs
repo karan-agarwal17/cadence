@@ -231,6 +231,48 @@ async function step(name, fn) {
       if (tempo?.structure_origin !== 'runna-ics' || tempo?.structure?.kind !== 'custom') throw new Error('tempo structure not synced');
     });
 
+    await step('home-screen mode: header clears the status bar, tab bar sits on the bottom edge', async () => {
+      // An installed web app: full 393x852 screen, navigator.standalone, and (as on
+      // iOS) env(safe-area-inset-*) reported as 0.
+      const homeCtx = await browser.newContext({
+        ...devices['iPhone 15'],
+        viewport: { width: 393, height: 852 },
+        screen: { width: 393, height: 852 },
+        colorScheme: 'dark',
+      });
+      await homeCtx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+      await homeCtx.route(`${SB}/**`, handle);
+      const home = await homeCtx.newPage();
+      home.on('pageerror', (e) => errors.push(e.message));
+      await home.goto(`http://localhost:${PORT}/`);
+      await home.getByText('Train with intent.', { exact: true }).waitFor({ timeout: 30000 });
+      if (!(await home.evaluate(() => document.documentElement.classList.contains('standalone')))) throw new Error('standalone mode not detected');
+      const rootHeight = await home.evaluate(() => document.getElementById('root').getBoundingClientRect().height);
+      if (Math.round(rootHeight) !== 852) throw new Error(`root height ${rootHeight}, expected full screen 852`);
+      await home.getByPlaceholder('you@example.com').fill(email);
+      await home.getByPlaceholder('Password').fill(password);
+      await home.getByText('Sign in', { exact: true }).click();
+      const greeting = home.getByText(/^Good (morning|afternoon|evening)/).first();
+      await greeting.waitFor({ timeout: 30000 });
+      const g = await greeting.boundingBox();
+      if (!g || g.y < 59) throw new Error(`header top at ${g?.y}, under the status bar (needs >= 59)`);
+      const tab = await home.getByRole('tab', { name: 'Today' }).boundingBox();
+      if (!tab || tab.y + tab.height > 852 - 34 + 1) throw new Error(`tab bar content at ${tab && tab.y + tab.height}, overlaps the home indicator`);
+      if (tab.y + tab.height < 852 - 34 - 12) throw new Error(`tab bar floats ${852 - 34 - (tab.y + tab.height)}px above the home indicator`);
+      if (shots) await home.screenshot({ path: path.join(shots, '03-home-screen-today.png') });
+      await home.getByText('Plan', { exact: true }).click();
+      await home.getByText('Half Marathon Plan').first().waitFor({ timeout: 20000 });
+      const ph = await home.getByText('Half Marathon Plan').first().boundingBox();
+      if (!ph || ph.y < 59) throw new Error(`plan header top at ${ph?.y}, under the status bar`);
+      await home.getByRole('button', { name: 'Import a plan' }).click();
+      const title = home.getByText('Import a plan', { exact: true }).last();
+      await title.waitFor();
+      const t = await title.boundingBox();
+      if (!t || t.y < 59) throw new Error(`import sheet title at ${t?.y}, under the status bar`);
+      if (shots) await home.screenshot({ path: path.join(shots, '04-home-screen-import.png') });
+      await homeCtx.close();
+    });
+
     await step('no runtime errors', async () => {
       // The duplicate sign-up (422) and wrong password (400) are triggered on purpose above.
       const expected = /Failed to load resource: the server responded with a status of (422|400)/;

@@ -30,7 +30,34 @@ const head = `
       @media (prefers-color-scheme: light) { html, body { background: #fff; } }
       body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
       input, textarea { font-size: 16px; } /* stops iOS zooming into fields */
-    </style>`;
+      /* Home-screen mode: fill the whole screen, including behind the status bar
+         and the home indicator. iOS can size 100% to less than the screen here,
+         which left the tab bar floating above a black strip. */
+      html.standalone, html.standalone body, html.standalone #root {
+        height: var(--app-height, 100%);
+        min-height: var(--app-height, 100%);
+      }
+      html.standalone body { position: fixed; inset: 0; overflow: hidden; }
+    </style>
+    <script>
+      (function () {
+        var standalone = window.navigator.standalone === true ||
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (!standalone) return;
+        var root = document.documentElement;
+        function size() {
+          // In standalone mode the app owns the whole screen. iOS reports screen
+          // size in portrait; use whichever side matches the current orientation.
+          var portrait = window.innerHeight >= window.innerWidth;
+          var h = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+          root.style.setProperty('--app-height', Math.max(h, window.innerHeight) + 'px');
+        }
+        root.classList.add('standalone');
+        size();
+        window.addEventListener('resize', size);
+        window.addEventListener('orientationchange', function () { setTimeout(size, 250); });
+      })();
+    </script>`;
 html = html.replace('</head>', `${head}\n</head>`);
 
 const register = `

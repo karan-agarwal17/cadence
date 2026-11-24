@@ -1,6 +1,6 @@
+import { useInsets } from '@/ui/insets';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '@/ui/icon';
 import type { IconName } from '@/ui/icon-names';
 import { Touchable } from '@/ui/primitives';
@@ -20,7 +20,7 @@ const TABS: Record<string, { label: string; icon: IconName; active: IconName }> 
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const c = useColors();
   const dark = useIsDark();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   return (
     <View
       style={[

@@ -1,10 +1,10 @@
+import { useInsets } from '@/ui/insets';
 import { addDays, hasUserEdits, toWorkoutKit } from '@cadence/core';
 import { haptics } from '@/ui/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
 import { getPlan, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
@@ -18,7 +18,7 @@ export default function WorkoutDetail() {
   const db = useDb();
   const bus = useChangeBus();
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const [showRaw, setShowRaw] = useState(false);
 

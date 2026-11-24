@@ -1,8 +1,8 @@
+import { useInsets, useModalTopInset } from '@/ui/insets';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserId } from '@/lib/auth';
 import { useChangeBus, useDb } from '@/lib/db/provider';
 import { saveDraft } from '@/lib/db/repo';
@@ -22,7 +22,8 @@ const STEPS = [
 
 export default function ImportStart() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
+  const modalTop = useModalTopInset();
   const userId = useUserId();
   const db = useDb();
   const bus = useChangeBus();
@@ -45,7 +46,7 @@ export default function ImportStart() {
   const working = stage.kind === 'working';
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: space.xl, paddingHorizontal: space.lg, paddingBottom: insets.bottom + space.lg }}>
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: modalTop + space.xl, paddingHorizontal: space.lg, paddingBottom: insets.bottom + space.lg }}>
       <View style={styles.header}>
         <Text variant="title">Import a plan</Text>
         <Touchable onPress={() => router.back()} disabled={working} style={[styles.close, { backgroundColor: c.surfaceRaised }]} accessibilityLabel="Close">

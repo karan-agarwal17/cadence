@@ -1,7 +1,7 @@
+import { useInsets } from '@/ui/insets';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountExists, AuthCancelled, useAuth } from '@/lib/auth';
 import { AppleButton, isAppleSignInAvailable } from '@/lib/platform/apple';
 import { Logo } from '@/features/logo';
@@ -15,7 +15,7 @@ export default function SignIn() {
   const { signInWithApple, signInWithPassword, signUpWithPassword } = useAuth();
   const c = useColors();
   const dark = useIsDark();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

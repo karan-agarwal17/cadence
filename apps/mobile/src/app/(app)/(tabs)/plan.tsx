@@ -1,8 +1,8 @@
+import { useInsets } from '@/ui/insets';
 import { addDays, PLAN_GOAL_LABELS, todayLocal } from '@cadence/core';
 import { router } from 'expo-router';
 import { useRef } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLiveQuery } from '@/lib/db/provider';
 import { currentWeek, getActivePlan, listWorkouts, weekStart, type Workout } from '@/lib/db/repo';
 import { formatValue, fullDate, shortDate } from '@/lib/format';
@@ -13,7 +13,7 @@ import { radius, space, useColors } from '@/ui/theme';
 
 export default function PlanScreen() {
   const c = useColors();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const scrolled = useRef(false);
   const today = todayLocal();

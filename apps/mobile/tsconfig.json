@@ -21,6 +21,7 @@
   ],
   "exclude": [
     "test",
+    "e2e",
     "vitest.config.mts"
   ]
 }

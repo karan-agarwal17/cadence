@@ -56,7 +56,8 @@
     "lint": "eslint src test",
     "test": "vitest run",
     "build:web": "expo export --platform web && node scripts/web-postbuild.mjs",
-    "preview:web": "node scripts/serve-web.mjs"
+    "preview:web": "node scripts/serve-web.mjs",
+    "test:e2e": "pnpm build:web && node e2e/web.e2e.cjs"
   },
   "private": true
 }

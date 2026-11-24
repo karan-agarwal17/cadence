@@ -21,6 +21,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export class AuthCancelled extends Error {}
 
+/** Sign-up attempted with an email that already has an account. */
+export class AccountExists extends Error {}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
@@ -75,11 +78,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async signInWithPassword(email, password) {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-      if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message);
+      if (error) {
+        if (error.code === 'invalid_credentials' || error.message === 'Invalid login credentials') throw new Error('Wrong email or password.');
+        if (error.code === 'email_not_confirmed') {
+          throw new Error('This account is waiting for email confirmation. In Supabase, turn off Authentication → Sign In / Providers → Email → "Confirm email".');
+        }
+        throw error;
+      }
     },
     async signUpWithPassword(email, password) {
       const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
-      if (error) throw error;
+      if (error) {
+        if (error.code === 'user_already_exists' || /already registered|already exists/i.test(error.message)) throw new AccountExists(error.message);
+        throw error;
+      }
+      // With email confirmation on, Supabase hides existing accounts by returning a user with no identities.
+      if (data.user && data.user.identities?.length === 0) throw new AccountExists('exists');
       if (!data.session) {
         throw new Error(
           'Account created, but Supabase is waiting for email confirmation. In Supabase, turn off Authentication → Sign In / Providers → Email → "Confirm email", then sign in.',

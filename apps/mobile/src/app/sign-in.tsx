@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AuthCancelled, useAuth } from '@/lib/auth';
+import { AccountExists, AuthCancelled, useAuth } from '@/lib/auth';
 import { AppleButton, isAppleSignInAvailable } from '@/lib/platform/apple';
 import { Logo } from '@/features/logo';
 import { Banner, Button, Field, Touchable } from '@/ui/primitives';
@@ -12,30 +12,34 @@ import { space, useColors, useIsDark } from '@/ui/theme';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignIn() {
-  const { signInWithApple, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode } = useAuth();
+  const { signInWithApple, signInWithPassword, signUpWithPassword } = useAuth();
   const c = useColors();
   const dark = useIsDark();
   const insets = useSafeAreaInsets();
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [step, setStep] = useState<'password' | 'email' | 'code'>('password');
+  const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState<'apple' | 'password' | 'email' | 'code' | null>(null);
+  const [busy, setBusy] = useState<'apple' | 'password' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void isAppleSignInAvailable().then(setAppleAvailable);
   }, []);
 
-  const run = async (kind: 'apple' | 'password' | 'email' | 'code', fn: () => Promise<void>) => {
+  const run = async (kind: 'apple' | 'password', fn: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
+    setNotice(null);
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(e instanceof Error ? e.message : 'Something went wrong.');
+      if (e instanceof AccountExists) {
+        // Switch to sign-in with the same email instead of leaving the user stuck.
+        setCreating(false);
+        setNotice('An account with this email already exists. Enter its password to sign in.');
+      } else if (!(e instanceof AuthCancelled)) setError(e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
       setBusy(null);
     }
@@ -78,7 +82,7 @@ export default function SignIn() {
             </View>
           ) : null}
 
-          {step === 'password' ? (
+          {notice ? <Banner tone="info" title={notice} /> : null}
             <Animated.View key="password" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
               <Field
                 value={email}
@@ -108,80 +112,21 @@ export default function SignIn() {
                 onPress={() => submitPassword()}
               />
               <View style={styles.links}>
-                <Touchable haptic="selection" onPress={() => setCreating(!creating)} style={{ padding: space.sm }}>
+                <Touchable
+                  haptic="selection"
+                  onPress={() => {
+                    setCreating(!creating);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  style={{ padding: space.sm }}
+                >
                   <Text variant="label" tone="muted">
                     {creating ? 'I have an account' : 'Create an account'}
                   </Text>
                 </Touchable>
-                <Touchable haptic="selection" onPress={() => setStep('email')} style={{ padding: space.sm }}>
-                  <Text variant="label" tone="subtle">
-                    Email me a code
-                  </Text>
-                </Touchable>
               </View>
             </Animated.View>
-          ) : step === 'email' ? (
-            <Animated.View key="email" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
-              <Field
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                returnKeyType="send"
-                onSubmitEditing={() => EMAIL_RE.test(email.trim()) && run('email', async () => { await sendEmailCode(email); setStep('code'); })}
-              />
-              <Button
-                title="Continue with email"
-                variant={appleAvailable ? 'secondary' : 'primary'}
-                disabled={!EMAIL_RE.test(email.trim())}
-                loading={busy === 'email'}
-                onPress={() =>
-                  run('email', async () => {
-                    await sendEmailCode(email);
-                    setStep('code');
-                  })
-                }
-              />
-              <Touchable haptic="selection" onPress={() => setStep('password')} style={{ alignSelf: 'center', padding: space.sm }}>
-                <Text variant="label" tone="muted">
-                  Use a password instead
-                </Text>
-              </Touchable>
-            </Animated.View>
-          ) : (
-            <Animated.View key="code" entering={FadeIn} exiting={FadeOut} style={{ gap: space.md }}>
-              <Text variant="label" tone="muted">
-                Enter the 6-digit code sent to {email.trim()}
-              </Text>
-              <Field
-                value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-                placeholder="000000"
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="one-time-code"
-                autoFocus
-                maxLength={6}
-                style={{ letterSpacing: 8, fontSize: 20 }}
-              />
-              <Button title="Sign in" disabled={code.length !== 6} loading={busy === 'code'} onPress={() => run('code', () => verifyEmailCode(email, code))} />
-              <Touchable
-                haptic="selection"
-                onPress={() => {
-                  setStep('email');
-                  setCode('');
-                }}
-                style={{ alignSelf: 'center', padding: space.sm }}
-              >
-                <Text variant="label" tone="muted">
-                  Use a different email
-                </Text>
-              </Touchable>
-            </Animated.View>
-          )}
 
           <Text variant="caption" tone="subtle" align="center" style={{ marginTop: space.sm }}>
             Your plans and runs are private to your account.

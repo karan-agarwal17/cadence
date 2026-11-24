@@ -44,6 +44,7 @@ export interface ReviewRowActions {
 export function ReviewRow({
   workout,
   verified,
+  needsCheck,
   problems,
   expanded,
   onToggleVerified,
@@ -56,6 +57,8 @@ export function ReviewRow({
 }: {
   workout: ImportedWorkout;
   verified: boolean;
+  /** Whether this session has to be ticked before saving (it was flagged). */
+  needsCheck: boolean;
   problems: string[];
   expanded: boolean;
 } & ReviewRowActions) {
@@ -75,25 +78,33 @@ export function ReviewRow({
       ]}
     >
       <View style={styles.summary}>
-        <Touchable
-          haptic="selection"
-          scaleTo={0.85}
-          disabled={!canVerify}
-          onPress={onToggleVerified}
-          style={styles.checkHit}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: verified, disabled: !canVerify }}
-          accessibilityLabel={`Mark ${workout.title} as checked`}
-        >
-          <View
-            style={[
-              styles.check,
-              verified ? { backgroundColor: c.fg, borderColor: c.fg } : { borderColor: canVerify ? c.textSubtle : c.danger },
-            ]}
+        {needsCheck || verified ? (
+          <Touchable
+            haptic="selection"
+            scaleTo={0.85}
+            disabled={!canVerify}
+            onPress={onToggleVerified}
+            style={styles.checkHit}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: verified, disabled: !canVerify }}
+            accessibilityLabel={`Mark ${workout.title} as checked`}
           >
-            {verified ? <Icon name="checkmark" size={11} color={c.onFg} weight="bold" /> : null}
+            <View
+              style={[
+                styles.check,
+                verified ? { backgroundColor: c.fg, borderColor: c.fg } : { borderColor: canVerify ? c.textSubtle : c.danger },
+              ]}
+            >
+              {verified ? <Icon name="checkmark" size={11} color={c.onFg} weight="bold" /> : null}
+            </View>
+          </Touchable>
+        ) : (
+          <View style={styles.checkHit} accessibilityLabel="Imported cleanly">
+            <View style={styles.cleanMark}>
+              <Icon name="checkmark" size={12} color={c.success} weight="semibold" />
+            </View>
           </View>
-        </Touchable>
+        )}
 
         <Touchable haptic="none" scaleTo={0.99} onPress={onToggleExpanded} style={styles.summaryBody} accessibilityHint="Shows details and editing">
           <View style={{ flex: 1, gap: 3 }}>
@@ -355,6 +366,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', borderCurve: 'continuous' },
   summary: { flexDirection: 'row', alignItems: 'center' },
   checkHit: { paddingLeft: space.md, paddingRight: space.sm, paddingVertical: space.md },
+  cleanMark: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   summaryBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingRight: space.md },
   editor: { padding: space.md, gap: space.lg, borderTopWidth: StyleSheet.hairlineWidth },

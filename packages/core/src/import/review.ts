@@ -161,6 +161,17 @@ export function hasUserEdits(structure: WorkoutStructure | null): boolean {
   return steps.some((s) => s?.source?.origin === 'user');
 }
 
+/**
+ * True when a session needs a person to look at it before saving: something
+ * is missing, the calendar match is uncertain or extra, or the importer flagged
+ * it. Sessions read cleanly from both sources don't need ticking.
+ */
+export function needsAttention(draft: Pick<ImportDraft, 'issues'>, w: ImportedWorkout): boolean {
+  if (!w.date || !w.type || !w.title.trim() || !w.structure) return true;
+  if (w.match && (w.match.status === 'probable' || w.match.status === 'ambiguous' || w.match.status === 'ics-only')) return true;
+  return draft.issues.some((i) => i.workoutKey === w.key && i.severity !== 'info');
+}
+
 /** What still blocks saving. Empty means the plan can be saved. */
 export function reviewProblems(draft: ImportDraft, verified: ReadonlySet<string>): ReviewProblem[] {
   const problems: ReviewProblem[] = [];
@@ -176,7 +187,7 @@ export function reviewProblems(draft: ImportDraft, verified: ReadonlySet<string>
     if (w.structure?.kind === 'custom' && w.structure.blocks.length === 0 && !w.structure.warmup && !w.structure.cooldown) {
       problems.push({ workoutKey: w.key, message: `${where}: every step was removed.` });
     }
-    if (!verified.has(w.key)) problems.push({ workoutKey: w.key, message: `${where}: not verified yet.` });
+    if (needsAttention(draft, w) && !verified.has(w.key)) problems.push({ workoutKey: w.key, message: `${where}: not verified yet.` });
   }
   return problems;
 }

@@ -196,6 +196,9 @@ async function step(name, fn) {
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), text('Choose PDF').click()]);
       await chooser.setFiles(path.join(FIXTURES, 'half-marathon-16wk.pdf'));
       await text('Review import').waitFor({ timeout: 30000 });
+      // A clean import needs no ticking: it can be saved straight away.
+      await page.getByText('All 32 sessions imported cleanly').waitFor({ timeout: 10000 });
+      await text('Save plan').waitFor();
     });
 
     await step('calendar file merges steps and paces', async () => {
@@ -208,7 +211,8 @@ async function step(name, fn) {
       await page.getByText('6:55/mi · range 6:45–7:05/mi').first().waitFor();
     });
 
-    await step('every session checked, plan saved', async () => {
+    await step('only flagged sessions need a tick, then the plan saves', async () => {
+      await page.getByText(/flagged sessions? checked/).waitFor();
       await text('Strength Session').click();
       await text('Remove from plan').click();
       const n = await page.getByText('Check week', { exact: true }).count();

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { importPdf } from '../src/pdf/import-pdf.ts';
-import { confirmDraft, reviewProblems, setPlanStart, updateWorkout } from '../src/import/review.ts';
+import { confirmDraft, needsAttention, reviewProblems, setPlanStart, updateWorkout } from '../src/import/review.ts';
 import type { ImportDraft } from '../src/schema/import.ts';
 
 let draft: ImportDraft;
@@ -12,14 +12,19 @@ beforeAll(async () => {
 });
 
 describe('review', () => {
-  it('blocks saving until every workout is verified', () => {
-    const none = reviewProblems(draft, new Set());
-    expect(none).toHaveLength(32);
-    const all = new Set(draft.workouts.map((w) => w.key));
-    expect(reviewProblems(draft, all)).toEqual([]);
-    const missingOne = new Set([...all].slice(1));
-    const res = confirmDraft(draft, missingOne);
-    expect(res.ok).toBe(false);
+  it('saves a cleanly read plan without ticking each session', () => {
+    expect(draft.workouts.every((w) => !needsAttention(draft, w))).toBe(true);
+    expect(reviewProblems(draft, new Set())).toEqual([]);
+    expect(confirmDraft(draft, new Set()).ok).toBe(true);
+  });
+
+  it('requires a tick on sessions that need attention', () => {
+    const flagged: ImportDraft = { ...draft, issues: [{ severity: 'warning', code: 'x', message: 'odd', workoutKey: 'w02-d3' }] };
+    expect(needsAttention(flagged, flagged.workouts.find((w) => w.key === 'w02-d3')!)).toBe(true);
+    expect(reviewProblems(flagged, new Set()).map((p) => p.workoutKey)).toEqual(['w02-d3']);
+    expect(reviewProblems(flagged, new Set(['w02-d3']))).toEqual([]);
+    const missing = updateWorkout(draft, 'w01-d1', { distance: null });
+    expect(needsAttention(missing, missing.workouts[0]!)).toBe(false); // an open run is a valid, deliberate choice
   });
 
   it('confirms a fully verified plan', () => {

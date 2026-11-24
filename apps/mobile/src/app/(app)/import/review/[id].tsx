@@ -3,6 +3,7 @@ import {
   addDays,
   calendarCoverage,
   confirmDraft,
+  needsAttention,
   mergeCalendar,
   removeCalendar,
   removeWorkout,
@@ -129,7 +130,9 @@ export default function ReviewImport() {
   };
 
   const verifyWeek = (week: number) => {
-    const keys = draft.workouts.filter((w) => w.weekNumber === week && !(problemsByKey.get(w.key) ?? []).some((p) => !p.endsWith('not verified yet.'))).map((w) => w.key);
+    const keys = draft.workouts
+      .filter((w) => w.weekNumber === week && needsAttention(draft, w) && !(problemsByKey.get(w.key) ?? []).some((p) => !p.endsWith('not verified yet.')))
+      .map((w) => w.key);
     const allChecked = keys.every((k) => verified.has(k));
     const next = new Set(verified);
     keys.forEach((k) => (allChecked ? next.delete(k) : next.add(k)));
@@ -209,7 +212,9 @@ export default function ReviewImport() {
   });
 
   const total = draft.workouts.length;
-  const checked = draft.workouts.filter((w) => verified.has(w.key)).length;
+  const flagged = draft.workouts.filter((w) => needsAttention(draft, w));
+  const flaggedChecked = flagged.filter((w) => verified.has(w.key)).length;
+  const toReview = flagged.length - flaggedChecked;
   const blocking = problems.filter((p) => !p.message.endsWith('not verified yet.'));
   const planProblems = problems.filter((p) => !p.workoutKey);
   const notes = draft.issues.filter((i) => i.severity !== 'error' || !i.workoutKey);
@@ -315,10 +320,10 @@ export default function ReviewImport() {
             key={w.number}
             title={`Week ${w.number}${w.startDate ? ` · ${shortDate(w.startDate)}` : ''}${w.label ? ` · PDF: ${w.label}` : ''}`}
             action={
-              w.workouts.length > 0 ? (
+              w.workouts.some((x) => needsAttention(draft, x)) ? (
                 <Touchable haptic="none" onPress={() => verifyWeek(w.number)} style={{ paddingVertical: 2 }}>
                   <Text variant="label" tone="muted">
-                    {w.workouts.every((x) => verified.has(x.key)) ? 'Uncheck week' : 'Check week'}
+                    {w.workouts.filter((x) => needsAttention(draft, x)).every((x) => verified.has(x.key)) ? 'Uncheck week' : 'Check week'}
                   </Text>
                 </Touchable>
               ) : undefined
@@ -330,6 +335,7 @@ export default function ReviewImport() {
                   key={x.key}
                   workout={x}
                   verified={verified.has(x.key)}
+                  needsCheck={needsAttention(draft, x)}
                   problems={problemsByKey.get(x.key) ?? []}
                   expanded={expanded === x.key}
                   {...actionsFor(x)}
@@ -358,6 +364,7 @@ export default function ReviewImport() {
                     key={x.key}
                     workout={x}
                     verified={verified.has(x.key)}
+                    needsCheck={needsAttention(draft, x)}
                     problems={problemsByKey.get(x.key) ?? []}
                     expanded={expanded === x.key}
                     {...actionsFor(x)}
@@ -369,10 +376,12 @@ export default function ReviewImport() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space.md, backgroundColor: c.bg, borderTopColor: c.border }]}>
-        <ProgressBar value={total ? checked / total : 0} />
+        {flagged.length > 0 ? <ProgressBar value={flaggedChecked / flagged.length} /> : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text variant="label" tone="muted">
-            {checked} of {total} sessions checked
+          <Text variant="label" tone={flagged.length === 0 ? 'success' : 'muted'}>
+            {flagged.length === 0
+              ? `All ${total} sessions imported cleanly`
+              : `${flaggedChecked} of ${flagged.length} flagged session${flagged.length === 1 ? '' : 's'} checked`}
           </Text>
           {blocking.length > 0 || planProblems.length > 0 ? (
             <Text variant="label" tone="danger">
@@ -387,7 +396,13 @@ export default function ReviewImport() {
           <Toggle value={activate} onValueChange={setActivate} />
         </View>
         <Button
-          title={problems.length === 0 ? 'Save plan' : `Check ${total - checked} more to save`}
+          title={
+            problems.length === 0
+              ? 'Save plan'
+              : toReview > 0
+                ? `Check ${toReview} flagged session${toReview === 1 ? '' : 's'} to save`
+                : `Fix ${blocking.length + planProblems.length} issue${blocking.length + planProblems.length === 1 ? '' : 's'} to save`
+          }
           disabled={problems.length > 0}
           loading={saving}
           onPress={save}

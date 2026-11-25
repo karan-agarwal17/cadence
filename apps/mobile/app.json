@@ -46,7 +46,13 @@
       ],
       "expo-sqlite",
       "expo-apple-authentication",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Cadence uses your location during a guided run to measure distance and pace."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

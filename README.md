@@ -9,7 +9,7 @@ Runna subscription ends.
 ```
 apps/mobile         Expo (SDK 58) iPhone app: Expo Router, SQLite, native tabs
 packages/core       Shared TypeScript: import schema, Runna PDF parser, workout engine
-supabase/           Postgres migrations (RLS) and the parse-plan edge function
+supabase/           Postgres migrations (RLS) and edge functions (parse-plan, fetch-calendar, strava)
 ```
 
 ## How it works
@@ -112,6 +112,71 @@ Then open http://localhost:8081.
   calendar data, and never logs, stores or echoes the link. The web app never
   remembers the link. Uploading the `.ics` file avoids sending the link anywhere.
 
+## Runs: Strava and guided runs
+
+**Strava** (`supabase/functions/strava`). Connect once from Today or the **You**
+tab. After that, runs from your watch arrive in Cadence without you doing
+anything: Strava pushes new activities to the function's webhook, and the app
+also checks on open. Each run is linked to the planned session on the same day
+(closest distance wins), or one day either side if the distance is within 25%.
+The session is then marked done, and its page shows the run: distance, time,
+pace, heart rate, elevation, route, splits, and plan vs run per step when the
+watch recorded one lap per step. Each run is considered once, so if you unlink
+a wrong match it stays unlinked. A run that didn't match shows under **Did you
+do this one?** on nearby sessions, with one tap to link it.
+
+* Tokens never reach the app. They live in `strava_connections`, which has RLS
+  enabled and no policies, so only the service role can read them. The app sees
+  only "connected as X, last synced at Y".
+* The OAuth `state` is HMAC-signed with the client secret and expires after 15
+  minutes. The return address is either the app's own scheme or the web origin
+  that started the connection, never one taken from the URL.
+* Imports are idempotent: each Strava activity maps to a fixed row id, and
+  `(user_id, source, external_id)` is unique.
+
+**Guided run** (`apps/mobile/src/app/(app)/run/[id].tsx`). **Start run** on any
+session gives a 3-2-1 countdown, then each step: time or distance left, Runna's
+target pace against your current pace, and what's next. Voice cues announce each
+step with its exact stated pace ("Rep 2 of 6. 400 meters at 6 55 per mile"),
+each mile or kilometre split, "100 meters left" / "30 seconds left", and "ease
+off" or "pick it up" when you're outside a stated range. They never announce a
+pace Runna didn't give. Ending a run takes a press and hold, so a pocket tap
+can't stop it. Without location access it runs in treadmill mode: timed steps
+follow the clock, and you tap Next to end distance steps. The logic is
+`features/run/recorder.ts` over the core `reduceSession` state machine, and is
+unit tested with simulated GPS. On the web the screen stays awake while you run,
+because iOS stops GPS for web apps when the screen locks.
+
+### Strava setup (one time, about 3 minutes)
+
+1. Create an API app at <https://www.strava.com/settings/api>. Set
+   **Authorization Callback Domain** to your Supabase host, e.g.
+   `abcd1234.supabase.co`.
+2. Give the function its credentials. This one command is the only place the
+   secret goes:
+
+   ```bash
+   supabase secrets set STRAVA_CLIENT_ID=<id> STRAVA_CLIENT_SECRET=<secret>
+   ```
+
+3. Apply the migration and deploy (`strava` runs with `--no-verify-jwt`, because
+   Strava calls `/callback` and `/webhook` without a Supabase token; it checks
+   sign-in itself for everything else):
+
+   ```bash
+   supabase db push
+   ```
+
+   ```bash
+   pnpm functions:deploy
+   ```
+
+The first connection registers the webhook subscription automatically.
+
+New Strava API apps allow **one athlete**: you. To connect a second person (for
+example a partner using the same deployment), request more capacity from Strava
+in the app's settings page.
+
 ## Setup
 
 Requirements: Node 22, pnpm 10, a Supabase project, an Apple Developer account
@@ -182,7 +247,9 @@ distribution) or `production` with `eas submit` (TestFlight).
 | Suite | Command | Covers |
 |---|---|---|
 | Core (Vitest) | `pnpm --filter @cadence/core test` | PDF parser on both sample PDFs, calendar reader, Runna step grammar, PDF+calendar merge (matched/probable/ambiguous/extra), step edits, review rules, engine, WorkoutKit mapping |
-| App (Vitest) | `pnpm --filter @cadence/mobile test` | Sync engine on real SQLite (conflicts, paging, details round-trip), private-link redaction and scrubbing |
+| App (Vitest) | `pnpm --filter @cadence/mobile test` | Sync engine on real SQLite (conflicts, paging, details round-trip), private-link redaction and scrubbing, guided-run recorder with simulated GPS (cues, pause, treadmill, ending early), linking runs to sessions |
+| Strava function (Deno) | `cd supabase/functions && deno test --allow-read --allow-env --config strava/deno.json strava/handler.test.ts` | Sign-in, signed/expiring state, return-address allowlist, token refresh, idempotent import, revoked access, webhook verification and events, no tokens in responses |
+| Web end-to-end | `pnpm --filter @cadence/mobile test:e2e` | 15 checks on an emulated iPhone, including Strava connect → auto-match and a full guided run with simulated GPS |
 | Edge function (Deno) | `cd supabase/functions && deno test --allow-read --allow-env --config parse-plan/deno.json parse-plan/handler.test.ts` (run `pnpm functions:vendor` first) | Auth, path checks, non-PDF/unsupported PDFs, end-to-end parse |
 | App types | `pnpm --filter @cadence/mobile typecheck` | |
 

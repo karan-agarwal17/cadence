@@ -9,3 +9,8 @@ import_map = "./functions/parse-plan/deno.json"
 [functions.fetch-calendar]
 verify_jwt = true
 import_map = "./functions/fetch-calendar/deno.json"
+
+[functions.strava]
+# Strava calls /callback and /webhook without a Supabase token; the function checks sign-in itself for everything else.
+verify_jwt = false
+import_map = "./functions/strava/deno.json"

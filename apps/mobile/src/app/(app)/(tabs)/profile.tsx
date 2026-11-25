@@ -9,6 +9,7 @@ import { countPendingChanges, deletePlan, getProfile, listDrafts, listPlans, set
 import { shortDate } from '@/lib/format';
 import { useSync } from '@/lib/sync/provider';
 import { Button, Card, Divider, ListRow, Pill, Screen, Section } from '@/ui/primitives';
+import { StravaCard } from '@/features/strava-card';
 import { Text } from '@/ui/text';
 import { space, useColors } from '@/ui/theme';
 
@@ -135,6 +136,10 @@ export default function Profile() {
           <Divider inset={space.lg} />
           <ListRow icon="plus" title="Import a plan" onPress={() => router.push('/import')} />
         </Card>
+      </Section>
+
+      <Section title="Connections">
+        <StravaCard />
       </Section>
 
       <Section title="Sync">

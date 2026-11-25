@@ -34,6 +34,7 @@ jobs:
           cd supabase/functions
           deno test --allow-read --allow-env --config parse-plan/deno.json parse-plan/handler.test.ts
           deno test --allow-read --allow-env --config fetch-calendar/deno.json fetch-calendar/handler.test.ts
+          deno test --allow-read --allow-env --config strava/deno.json strava/handler.test.ts
       - name: Web end-to-end (emulated iPhone)
         working-directory: apps/mobile
         env:

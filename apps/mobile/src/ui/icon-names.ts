@@ -7,6 +7,9 @@ export const ICON_NAMES = [
   'rectangle.portrait.and.arrow.right', 'sun.max', 'sun.max.fill', 'wifi.slash', 'xmark', 'xmark.octagon',
   // Workout types
   'figure.run', 'leaf', 'road.lanes', 'speedometer', 'bolt.fill', 'mountain.2', 'stopwatch', 'flag.checkered', 'circle.dashed', 'play.fill',
+  // Running
+  'pause.fill', 'stop.fill', 'forward.fill', 'heart.fill', 'location.fill', 'speaker.wave.2.fill', 'speaker.slash.fill', 'arrow.up.right',
+  'map', 'link.badge.plus',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 export type IconWeight = 'regular' | 'medium' | 'semibold' | 'bold';

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useUserId } from '@/lib/auth';
-import { useLiveQuery } from '@/lib/db/provider';
+import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
+import { StravaNudge } from '@/features/strava-card';
 import { currentWeek, getActivePlan, getProfile, listDrafts, listWorkouts, weekStart } from '@/lib/db/repo';
 import { formatValue, longDate, shortDate } from '@/lib/format';
 import { useSync } from '@/lib/sync/provider';
@@ -26,6 +27,8 @@ export default function Today() {
   const userId = useUserId();
   const c = useColors();
   const sync = useSync();
+  const db = useDb();
+  const bus = useChangeBus();
   const [refreshing, setRefreshing] = useState(false);
   const today = todayLocal();
 
@@ -33,7 +36,8 @@ export default function Today() {
     async (db) => {
       const [plan, profile, drafts] = await Promise.all([getActivePlan(db), getProfile(db, userId), listDrafts(db)]);
       const workouts = plan ? await listWorkouts(db, plan.id) : [];
-      return { plan, profile, drafts, workouts };
+      const nudge = await db.getFirstAsync<{ value: string }>(`SELECT value FROM sync_state WHERE key = 'strava_nudge_dismissed'`);
+      return { plan, profile, drafts, workouts, nudgeDismissed: !!nudge };
     },
     ['plans', 'workouts', 'profiles', 'import_drafts'],
     [userId],
@@ -41,7 +45,8 @@ export default function Today() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await sync.syncNow();
+    if (sync.strava?.connected) await sync.syncStravaNow().catch(() => 0);
+    else await sync.syncNow();
     setRefreshing(false);
   };
 
@@ -105,6 +110,17 @@ export default function Today() {
           </Card>
         )}
       </Animated.View>
+
+      {sync.strava && !sync.strava.connected && !data.nudgeDismissed ? (
+        <Animated.View entering={FadeInDown.delay(40).duration(450)} style={{ marginTop: space.lg }}>
+          <StravaNudge
+            onDismiss={async () => {
+              await db.runAsync(`INSERT OR REPLACE INTO sync_state (key, value) VALUES ('strava_nudge_dismissed', ?)`, new Date().toISOString());
+              bus.emit(['profiles']);
+            }}
+          />
+        </Animated.View>
+      ) : null}
 
       <Animated.View entering={FadeInDown.delay(60).duration(450)} style={{ marginTop: space.xxl, gap: space.md }}>
         <View style={styles.sectionHead}>

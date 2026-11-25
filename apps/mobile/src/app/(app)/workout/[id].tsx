@@ -6,13 +6,16 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
-import { getPlan, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
+import { getPlan, getProfile, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
+import { activitiesForWorkout, linkActivity, unlinkActivity, unlinkedRunsNear } from '@/lib/db/activities';
+import { useUserId } from '@/lib/auth';
+import { NearbyRun, RunCard } from '@/features/run-card';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
 import { headlinePace, runnaEstimate, SessionShape, TintedSurface } from '@/features/shape';
 import { StepTimeline } from '@/features/timeline';
 import { Button, Card, Icon, Pill, Section, Touchable, TypeBadge } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors } from '@/ui/theme';
+import { radius, space, useColors, workoutColors } from '@/ui/theme';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,15 +25,19 @@ export default function WorkoutDetail() {
   const insets = useInsets();
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const [showRaw, setShowRaw] = useState(false);
+  const userId = useUserId();
 
   const { data, loading } = useLiveQuery(
     async (d) => {
       const workout = await getWorkout(d, id);
       const plan = workout ? await getPlan(d, workout.planId) : null;
-      return { workout, plan };
+      const runs = workout ? await activitiesForWorkout(d, workout.id) : [];
+      const nearby = workout && runs.length === 0 && workout.status !== 'skipped' ? await unlinkedRunsNear(d, workout.date) : [];
+      const profile = await getProfile(d, userId);
+      return { workout, plan, runs, nearby, unit: profile.distanceUnit };
     },
-    ['workouts', 'plans'],
-    [id],
+    ['workouts', 'plans', 'activities', 'profiles'],
+    [id, userId],
   );
 
   const workout = data?.workout;
@@ -104,6 +111,32 @@ export default function WorkoutDetail() {
             </View>
           </TintedSurface>
         </Animated.View>
+
+        {data.runs.length > 0 ? (
+          <Section title={data.runs.length > 1 ? 'Your runs' : 'Your run'}>
+            <View style={{ gap: space.md }}>
+              {data.runs.map((a) => (
+                <RunCard key={a.id} activity={a} structure={workout.structure} type={workout.type} unit={data.unit} onUnlink={() => unlinkActivity(db, bus, a)} />
+              ))}
+            </View>
+          </Section>
+        ) : data.nearby.length > 0 ? (
+          <Section title="Did you do this one?">
+            <View style={{ gap: space.sm }}>
+              {data.nearby.map((a) => (
+                <NearbyRun
+                  key={a.id}
+                  activity={a}
+                  unit={data.unit}
+                  onLink={async () => {
+                    await linkActivity(db, bus, a.id, workout.id);
+                    haptics.success();
+                  }}
+                />
+              ))}
+            </View>
+          </Section>
+        ) : null}
 
         <Section
           title="Session"
@@ -235,19 +268,28 @@ export default function WorkoutDetail() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + space.md, backgroundColor: c.bg, borderTopColor: c.border }]}>
-        <Button
-          title={workout.status === 'skipped' ? 'Unskip' : 'Skip'}
-          variant="secondary"
-          style={{ flex: 1 }}
-          onPress={() => setWorkoutStatus(db, bus, workout.id, workout.status === 'skipped' ? 'planned' : 'skipped')}
-        />
-        <Button
-          title={workout.status === 'completed' ? 'Mark not done' : 'Mark as done'}
-          icon={workout.status === 'completed' ? undefined : 'checkmark'}
-          variant={workout.status === 'completed' ? 'secondary' : 'primary'}
-          style={{ flex: 2 }}
-          onPress={toggleDone}
-        />
+        {workout.status === 'planned' ? (
+          <>
+            <Touchable
+              onPress={() => setWorkoutStatus(db, bus, workout.id, 'skipped')}
+              style={[styles.iconBtn, { borderColor: c.borderStrong, backgroundColor: c.surfaceRaised }]}
+              accessibilityLabel="Skip session"
+            >
+              <Icon name="forward.end" size={16} color={c.text} />
+            </Touchable>
+            <Button title="Done" icon="checkmark" variant="secondary" style={{ flex: 1 }} onPress={toggleDone} />
+            <Button
+              title="Start run"
+              icon="play.fill"
+              style={{ flex: 1.6, backgroundColor: workoutColors[workout.type] }}
+              onPress={() => router.push({ pathname: '/run/[id]', params: { id: workout.id } })}
+            />
+          </>
+        ) : workout.status === 'skipped' ? (
+          <Button title="Unskip" variant="secondary" style={{ flex: 1 }} onPress={() => setWorkoutStatus(db, bus, workout.id, 'planned')} />
+        ) : (
+          <Button title="Mark not done" variant="secondary" style={{ flex: 1 }} onPress={toggleDone} />
+        )}
       </View>
     </View>
   );
@@ -296,5 +338,6 @@ const styles = StyleSheet.create({
   moveActions: { flexDirection: 'row', gap: space.sm, padding: space.md, borderTopWidth: StyleSheet.hairlineWidth },
   source: { flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'flex-start' },
   sourceBar: { width: 3, alignSelf: 'stretch', borderRadius: 2 },
+  iconBtn: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
 });

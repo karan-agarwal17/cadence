@@ -1,7 +1,7 @@
 import {
   ArrowRight, Calendar, CalendarClock, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck,
   CircleCheckBig, CircleUserRound, File, FilePlus, FileSearch, Info, Link, ListChecks, LogOut, Minus, OctagonX, Pencil, Plus,
-  RefreshCw, ScanText, Footprints, Leaf, Route, Gauge, Zap, Mountain, Timer, Flag, CircleDashed, Play, SkipForward, Smartphone, Sun, SunMedium, TriangleAlert, WifiOff, X, type LucideIcon,
+  RefreshCw, ScanText, Footprints, Leaf, Route, Gauge, Zap, Mountain, Timer, Flag, CircleDashed, Play, Pause, Square, FastForward, Heart, Navigation, Volume2, VolumeX, ArrowUpRight, Map as MapIcon, Link2, SkipForward, Smartphone, Sun, SunMedium, TriangleAlert, WifiOff, X, type LucideIcon,
 } from 'lucide-react';
 import type { IconName, IconWeight } from './icon-names';
 
@@ -49,6 +49,16 @@ const MAP: Record<IconName, LucideIcon> = {
   'flag.checkered': Flag,
   'circle.dashed': CircleDashed,
   'play.fill': Play,
+  'pause.fill': Pause,
+  'stop.fill': Square,
+  'forward.fill': FastForward,
+  'heart.fill': Heart,
+  'location.fill': Navigation,
+  'speaker.wave.2.fill': Volume2,
+  'speaker.slash.fill': VolumeX,
+  'arrow.up.right': ArrowUpRight,
+  map: MapIcon,
+  'link.badge.plus': Link2,
 };
 
 const STROKE: Record<IconWeight, number> = { regular: 1.75, medium: 2, semibold: 2.25, bold: 2.5 };

@@ -113,6 +113,20 @@ const MIGRATIONS: string[] = [
   ALTER TABLE workouts ADD COLUMN structure_origin TEXT NOT NULL DEFAULT 'runna-pdf';
   ALTER TABLE workouts ADD COLUMN details TEXT;
   `,
+  // v3: Strava imports and run details (mirrors supabase migration 20261126000000).
+  `
+  ALTER TABLE activities ADD COLUMN external_id TEXT;
+  ALTER TABLE activities ADD COLUMN name TEXT;
+  ALTER TABLE activities ADD COLUMN sport TEXT;
+  ALTER TABLE activities ADD COLUMN local_date TEXT;
+  ALTER TABLE activities ADD COLUMN elevation_gain_m REAL;
+  ALTER TABLE activities ADD COLUMN average_heartrate REAL;
+  ALTER TABLE activities ADD COLUMN max_heartrate REAL;
+  ALTER TABLE activities ADD COLUMN laps TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE activities ADD COLUMN match_checked_at TEXT;
+  CREATE INDEX activities_workout ON activities (workout_id);
+  CREATE INDEX activities_date ON activities (local_date);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

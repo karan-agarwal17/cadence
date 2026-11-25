@@ -54,9 +54,10 @@ export const TABLES: TableSpec[] = [
     name: 'activities',
     columns: [
       'id', 'user_id', 'workout_id', 'started_at', 'ended_at', 'moving_seconds', 'distance_m', 'source', 'step_results', 'splits',
-      'route_polyline', 'perceived_effort', 'notes', ...COMMON,
+      'route_polyline', 'perceived_effort', 'notes', 'external_id', 'name', 'sport', 'local_date', 'elevation_gain_m',
+      'average_heartrate', 'max_heartrate', 'laps', 'match_checked_at', ...COMMON,
     ],
-    json: ['step_results', 'splits'],
+    json: ['step_results', 'splits', 'laps'],
     bool: [],
     serverOnly: ['server_updated_at'],
   },

@@ -42,6 +42,8 @@ const users = new Map(); // email -> { id, password }
 const db = { profiles: [], plans: [], workouts: [], activities: [], plan_imports: [] };
 const calls = [];
 let currentUser = null;
+// Fake `strava` edge function: connecting "succeeds" at once; sync delivers queued runs.
+const strava = { connected: false, pending: [], lastSyncedAt: null };
 
 function sessionFor(u) {
   const now = Math.floor(Date.now() / 1000);
@@ -96,6 +98,19 @@ async function handle(route) {
   if (p.startsWith('/storage/v1/object/')) return reply(200, { Key: p, Id: 'x' });
   if (p === '/functions/v1/parse-plan') return reply(200, { importId: crypto.randomUUID(), draft, previousImport: null });
   if (p === '/functions/v1/fetch-calendar') return reply(200, { ics });
+  if (p === '/functions/v1/strava/status') return reply(200, { connected: strava.connected, athleteName: strava.connected ? 'Test Runner' : null, lastSyncedAt: strava.lastSyncedAt });
+  if (p === '/functions/v1/strava/connect') {
+    strava.connected = true;
+    // Stands in for Strava's consent page + our callback, which redirect here.
+    return reply(200, { url: `http://localhost:${PORT}/strava-connected?strava=connected` });
+  }
+  if (p === '/functions/v1/strava/sync') {
+    if (!strava.connected) return reply(404, { error: 'not_connected' });
+    const n = strava.pending.length;
+    for (const a of strava.pending.splice(0)) db.activities.push({ ...a, user_id: currentUser.id, server_updated_at: new Date().toISOString() });
+    strava.lastSyncedAt = new Date().toISOString();
+    return reply(200, { imported: n, seen: n });
+  }
   const m = /^\/rest\/v1\/(\w+)$/.exec(p);
   if (m) {
     const t = m[1];
@@ -243,6 +258,92 @@ async function step(name, fn) {
       const tempo = db.workouts.find((w) => w.title === 'Tempo 2 Miles');
       if (db.plans.length !== 1 || db.workouts.length !== 32) throw new Error(`synced ${db.plans.length} plans / ${db.workouts.length} workouts`);
       if (tempo?.structure_origin !== 'runna-ics' || tempo?.structure?.kind !== 'custom') throw new Error('tempo structure not synced');
+    });
+
+    await step('Strava: one tap on Today connects, and a watch run ticks off its session', async () => {
+      const target = db.workouts.filter((w) => w.status === 'planned' && w.distance_m && w.type === 'easy').sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))[0];
+      const ts = new Date().toISOString();
+      strava.pending.push({
+        id: crypto.randomUUID(), workout_id: null, started_at: `${target.scheduled_date}T07:00:00Z`, ended_at: `${target.scheduled_date}T07:45:00Z`,
+        moving_seconds: 2580, distance_m: target.distance_m * 1.02, source: 'strava', external_id: '987654321', name: 'Morning Run', sport: 'Run',
+        local_date: target.scheduled_date, elevation_gain_m: 31, average_heartrate: 148.2, max_heartrate: 171, step_results: [],
+        splits: [1, 2, 3].map((i) => ({ unit: 'mi', index: i, distanceM: 1609, movingSeconds: 560 - i * 6, avgHr: 140 + i * 4 })),
+        laps: [], route_polyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@', match_checked_at: null, perceived_effort: null, notes: null,
+        created_at: ts, updated_at: ts, deleted_at: null,
+      });
+      await text('Track with your watch?').waitFor({ timeout: 20000 });
+      await shot('13-strava-nudge');
+      await text('Connect with Strava').click();
+      await text('Strava connected').waitFor({ timeout: 20000 });
+      await shot('14-strava-connected');
+      // Back to the app by itself; the run is imported, matched and pushed.
+      await page.getByText(/^Good (morning|afternoon|evening)/).first().waitFor({ timeout: 20000 });
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        const a = db.activities.find((x) => x.external_id === '987654321');
+        const w = db.workouts.find((x) => x.id === target.id);
+        if (a?.workout_id === target.id && w?.status === 'completed') break;
+        await page.waitForTimeout(500);
+      }
+      const a = db.activities.find((x) => x.external_id === '987654321');
+      if (a?.workout_id !== target.id) throw new Error(`run not linked (workout_id ${a?.workout_id})`);
+      if (db.workouts.find((x) => x.id === target.id)?.status !== 'completed') throw new Error('session not marked done');
+      if (await page.getByText('Track with your watch?').count()) throw new Error('nudge should disappear once connected');
+      await page.goto(`http://localhost:${PORT}/workout/${target.id}`);
+      await text('Your run').waitFor({ timeout: 20000 });
+      await text('View on Strava').waitFor();
+      await page.getByText('avg heart rate', { exact: true }).waitFor();
+      await shot('15-workout-run');
+    });
+
+    await step('guided run: countdown, live step, pause, hold to end, save', async () => {
+      const target = db.workouts.find((w) => w.title === 'Tempo 2 Miles');
+      await ctx.grantPermissions(['geolocation'], { origin: `http://localhost:${PORT}` });
+      let lat = 51.5;
+      await ctx.setGeolocation({ latitude: lat, longitude: -0.12, accuracy: 5 });
+      await page.goto(`http://localhost:${PORT}/workout/${target.id}`);
+      await text('Start run').click();
+      await text('Start').waitFor({ timeout: 15000 });
+      await shot('16-run-ready');
+      await text('Start').click();
+      await page.getByText(/^Step 1 of \d+$/).waitFor({ timeout: 10000 });
+      // Run north at ~4 m/s for 12 s.
+      for (let i = 0; i < 12; i++) {
+        lat += 4 / 111195;
+        await ctx.setGeolocation({ latitude: lat, longitude: -0.12, accuracy: 5 });
+        await page.waitForTimeout(1000);
+      }
+      await shot('17-run-live');
+      await text('Warm up · 1.25mi').waitFor({ timeout: 5000 });
+      const dist = await page.getByText(/^\d+\.\d\d$/).first().textContent();
+      if (!(Number(dist) > 0)) throw new Error(`distance not counting (${dist})`);
+      await shot('17-run-live');
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await page.getByText(/^Paused · Step 1 of/).waitFor();
+      const hold = page.getByRole('button', { name: 'Hold to end run' });
+      await hold.waitFor();
+      await shot('18-run-paused');
+      // A tap doesn't end the run; holding does.
+      await hold.click();
+      await page.waitForTimeout(400);
+      if (await text('Save run').count()) throw new Error('a tap ended the run');
+      const box = await hold.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(1200);
+      await page.mouse.up();
+      await text('Save run').waitFor({ timeout: 5000 });
+      await shot('19-run-summary');
+      await text('Save run').click();
+      // The workout screen underneath updates too, so look only at what's visible.
+      await page.getByText(/recorded in Cadence/).filter({ visible: true }).first().waitFor({ timeout: 15000 });
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline && !db.activities.some((x) => x.source === 'app')) await page.waitForTimeout(500);
+      const run = db.activities.find((x) => x.source === 'app');
+      if (!run || run.workout_id !== target.id) throw new Error('recorded run not synced');
+      if (!(run.distance_m > 30)) throw new Error(`recorded distance ${run.distance_m}`);
+      if (!Array.isArray(run.step_results) || run.step_results.length < 2) throw new Error('step results missing');
+      await shot('20-workout-after-run');
     });
 
     await step('home-screen mode: header clears the status bar, tab bar sits on the bottom edge', async () => {

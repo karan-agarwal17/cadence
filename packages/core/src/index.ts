@@ -7,3 +7,4 @@ export * from './import/review.ts';
 export * from './ics/parse-ics.ts';
 export * from './runna/ics-workout-parser.ts';
 export * from './runna/merge.ts';
+export * from './strava/map.ts';

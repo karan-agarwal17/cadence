@@ -4,15 +4,15 @@ import { haptics } from '@/ui/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { useChangeBus, useDb, useLiveQuery } from '@/lib/db/provider';
 import { getPlan, getWorkout, rescheduleWorkout, setWorkoutStatus } from '@/lib/db/repo';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
 import { headlinePace, runnaEstimate, SessionShape, TintedSurface } from '@/features/shape';
-import { StepList } from '@/features/steps';
+import { StepTimeline } from '@/features/timeline';
 import { Button, Card, Icon, Pill, Section, Touchable, TypeBadge } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors, workoutColors } from '@/ui/theme';
+import { radius, space, useColors } from '@/ui/theme';
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,7 +49,6 @@ export default function WorkoutDetail() {
     );
   }
 
-  const accent = workoutColors[workout.type];
   const target = moveTo ?? workout.date;
   const moved = workout.date !== workout.originalDate;
   const sourceLines = workout.source.lines ?? [];
@@ -87,7 +86,11 @@ export default function WorkoutDetail() {
                 {pace ? <HeroStat value={pace.value} label={pace.label} /> : null}
               </View>
               {workout.status !== 'planned' ? (
-                <View style={[styles.statusRow, { backgroundColor: workout.status === 'completed' ? c.successBg : c.surfaceRaised }]}>
+                <Animated.View
+                  key={workout.status}
+                  entering={ZoomIn.springify().damping(14)}
+                  style={[styles.statusRow, { backgroundColor: workout.status === 'completed' ? c.successBg : c.surfaceRaised }]}
+                >
                   <Icon
                     name={workout.status === 'completed' ? 'checkmark.circle.fill' : 'forward.end'}
                     size={14}
@@ -96,7 +99,7 @@ export default function WorkoutDetail() {
                   <Text variant="label" tone={workout.status === 'completed' ? 'success' : 'muted'}>
                     {workout.status === 'completed' ? 'Completed' : 'Skipped'}
                   </Text>
-                </View>
+                </Animated.View>
               ) : null}
             </View>
           </TintedSurface>
@@ -111,7 +114,7 @@ export default function WorkoutDetail() {
             />
           }
         >
-          <StepList structure={workout.structure} accent={accent} />
+          <StepTimeline structure={workout.structure} type={workout.type} />
           {workout.structure.kind === 'goal' ? (
             <Text variant="caption" tone="subtle" style={{ marginTop: space.sm, lineHeight: 17 }}>
               {"The plan overview only gives this session's type and total distance. Import Runna's calendar with this plan to get its steps and paces. None are made up."}

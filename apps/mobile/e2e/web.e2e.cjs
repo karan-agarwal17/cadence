@@ -219,6 +219,14 @@ async function step(name, fn) {
       await text('Save plan').click();
       await text('Week 1').waitFor({ timeout: 20000 });
       await shot('10-plan');
+      if (shots) {
+        await page.mouse.move(196, 500);
+        await page.mouse.wheel(0, 700);
+        await page.waitForTimeout(600);
+        await shot('10b-plan-scrolled');
+        await page.mouse.wheel(0, -2000);
+        await page.waitForTimeout(400);
+      }
     });
 
     await step('workout shows Runna steps', async () => {

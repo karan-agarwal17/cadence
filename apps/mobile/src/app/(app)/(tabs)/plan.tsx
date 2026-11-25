@@ -7,6 +7,8 @@ import { useLiveQuery } from '@/lib/db/provider';
 import { currentWeek, getActivePlan, listWorkouts, weekStart, type Workout } from '@/lib/db/repo';
 import { formatValue, fullDate, shortDate } from '@/lib/format';
 import { WorkoutRow } from '@/features/workout-row';
+import Animated from 'react-native-reanimated';
+import { ScreenSkeleton, useCollapsingHeader, useLargeTitleStyle } from '@/ui/collapsing';
 import { Button, EmptyState, Icon, Screen, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
 import { radius, space, useColors, workoutColors } from '@/ui/theme';
@@ -27,8 +29,10 @@ export default function PlanScreen() {
     ['plans', 'workouts'],
     [],
   );
+  const header = useCollapsingHeader(data?.plan?.title ?? 'Plan');
+  const titleStyle = useLargeTitleStyle(header.scrollY);
 
-  if (!data) return <Screen title=" ">{null}</Screen>;
+  if (!data) return <ScreenSkeleton />;
   const { plan, workouts } = data;
 
   if (!plan) {
@@ -53,20 +57,23 @@ export default function PlanScreen() {
   const totalM = workouts.reduce((s, w) => s + (w.distanceM ?? 0), 0);
 
   return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
     <ScrollView
       ref={scrollRef}
+      onScroll={(e) => header.scrollY.set(e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
       style={{ flex: 1, backgroundColor: c.bg }}
       contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: insets.bottom + 120, paddingHorizontal: space.lg }}
     >
       <View style={styles.header}>
-        <View style={{ flex: 1, gap: space.xs }}>
+        <Animated.View style={[{ flex: 1, gap: space.xs }, titleStyle]}>
           <Text variant="display" numberOfLines={2}>
             {plan.title}
           </Text>
           <Text variant="body" tone="muted">
             {PLAN_GOAL_LABELS[plan.goal]} · {plan.weekCount} weeks
           </Text>
-        </View>
+        </Animated.View>
         <Touchable onPress={() => router.push('/import')} style={[styles.iconButton, { borderColor: c.border, backgroundColor: c.surface }]} accessibilityLabel="Import a plan">
           <Icon name="plus" size={16} color={c.text} weight="semibold" />
         </Touchable>
@@ -157,6 +164,8 @@ export default function PlanScreen() {
         );
       })}
     </ScrollView>
+    {header.overlay}
+    </View>
   );
 }
 

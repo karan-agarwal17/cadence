@@ -12,6 +12,7 @@ import { WeekStrip } from '@/features/week-strip';
 import { WorkoutHero, WorkoutRow } from '@/features/workout-row';
 import { Banner, Button, Card, EmptyState, Icon, Screen, Section, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
+import { ScreenSkeleton } from '@/ui/collapsing';
 import { space, useColors } from '@/ui/theme';
 
 function greeting(): string {
@@ -47,7 +48,7 @@ export default function Today() {
   const name = data?.profile.displayName?.split(' ')[0];
   const title = name ? `${greeting()}, ${name}` : greeting();
 
-  if (!data) return <Screen title=" ">{null}</Screen>;
+  if (!data) return <ScreenSkeleton />;
 
   const { plan, workouts, drafts } = data;
   const draftBanner =

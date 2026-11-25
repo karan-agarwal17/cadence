@@ -2,10 +2,12 @@ import { keyPace, sessionProfile, type WorkoutStructure, type WorkoutType } from
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { Workout } from '@/lib/db/repo';
 import { fmtSeconds } from './steps';
-import { radius, useColors, useIsDark, workoutColors } from '@/ui/theme';
+import { Glyph } from '@/ui/icon';
+import { radius, useColors, useIsDark, workoutColors, workoutIcons } from '@/ui/theme';
 
 /**
  * The session's shape: one bar per step, width ~ time, height ~ effort.
@@ -29,6 +31,10 @@ export function SessionShape({
   const total = segments.reduce((s, x) => s + x.weight, 0);
   const accent = workoutColors[type];
   const tight = segments.length > 24;
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.set(withTiming(1, { duration: 750, easing: Easing.out(Easing.cubic) }));
+  }, [progress]);
   if (segments.length === 1) {
     // One continuous effort (an easy run, a race): a slim line reads better than a slab.
     const color = accent;
@@ -39,29 +45,54 @@ export function SessionShape({
     );
   }
   return (
-    <Animated.View
-      entering={FadeIn.duration(400)}
+    <View
       style={[{ height, flexDirection: 'row', alignItems: 'flex-end', gap: tight ? 1 : gap }, style]}
       accessibilityLabel={`Session shape, ${segments.length} step${segments.length === 1 ? '' : 's'}`}
     >
-      {segments.map((s, i) => {
-        const color = s.phase === 'recovery' ? c.borderStrong : s.phase === 'warmup' || s.phase === 'cooldown' ? `${accent}66` : accent;
+      {segments.map((seg, i) => {
+        const color = seg.phase === 'recovery' ? c.borderStrong : seg.phase === 'warmup' || seg.phase === 'cooldown' ? `${accent}66` : accent;
         return (
-          <View
+          <GrowBar
             key={i}
-            style={{
-              flexGrow: s.weight / total,
-              flexBasis: 0,
-              minWidth: 2,
-              height: Math.max(4, Math.round(s.level * height)),
-              borderRadius: Math.min(4, height / 8),
-              backgroundColor: color,
-            }}
+            index={i}
+            count={segments.length}
+            progress={progress}
+            flex={seg.weight / total}
+            height={Math.max(4, Math.round(seg.level * height))}
+            radius={Math.min(4, height / 8)}
+            color={color}
           />
         );
       })}
-    </Animated.View>
+    </View>
   );
+}
+
+/** One bar that rises from the baseline, staggered left to right. */
+function GrowBar({
+  index,
+  count,
+  progress,
+  flex,
+  height,
+  radius: r,
+  color,
+}: {
+  index: number;
+  count: number;
+  progress: SharedValue<number>;
+  flex: number;
+  height: number;
+  radius: number;
+  color: string;
+}) {
+  const style = useAnimatedStyle(() => {
+    const stagger = 0.55;
+    const start = (index / Math.max(1, count)) * stagger;
+    const t = Math.min(1, Math.max(0, (progress.value - start) / (1 - stagger)));
+    return { height: Math.max(2, height * t), opacity: 0.25 + 0.75 * t };
+  });
+  return <Animated.View style={[{ flexGrow: flex, flexBasis: 0, minWidth: 2, borderRadius: r, backgroundColor: color }, style]} />;
 }
 
 /** The headline pace: a work target ("6:55/mi"), or an easy limit ("8:40+/mi"). Null if Runna gave none. */
@@ -93,8 +124,8 @@ export function runnaEstimate(w: Pick<Workout, 'details'>): string | null {
   return null;
 }
 
-/** A card tinted with the workout's colour: a soft glow from the top-left corner. */
-export function TintedSurface({ type, children, style }: { type: WorkoutType; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** A card tinted with the workout's colour: a soft glow from the top-left corner and an oversized, faint type icon. */
+export function TintedSurface({ type, children, style, watermark = true }: { type: WorkoutType; children: ReactNode; style?: StyleProp<ViewStyle>; watermark?: boolean }) {
   const c = useColors();
   const dark = useIsDark();
   const accent = workoutColors[type];
@@ -108,11 +139,17 @@ export function TintedSurface({ type, children, style }: { type: WorkoutType; ch
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
+      {watermark ? (
+        <View pointerEvents="none" style={styles.watermark}>
+          <Glyph name={workoutIcons[type]} size={170} color={accent} weight="bold" />
+        </View>
+      ) : null}
       {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  watermark: { position: 'absolute', right: -34, top: -26, opacity: 0.09, transform: [{ rotate: '-8deg' }] },
   surface: { borderRadius: radius.xl + 4, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden', borderCurve: 'continuous' },
 });

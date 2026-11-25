@@ -5,6 +5,8 @@ export const ICON_NAMES = [
   'doc', 'doc.badge.plus', 'doc.text.magnifyingglass', 'doc.viewfinder', 'exclamationmark.triangle', 'info.circle', 'iphone',
   'link', 'minus', 'plus', 'pencil', 'forward.end', 'person.crop.circle', 'person.crop.circle.fill',
   'rectangle.portrait.and.arrow.right', 'sun.max', 'sun.max.fill', 'wifi.slash', 'xmark', 'xmark.octagon',
+  // Workout types
+  'figure.run', 'leaf', 'road.lanes', 'speedometer', 'bolt.fill', 'mountain.2', 'stopwatch', 'flag.checkered', 'circle.dashed', 'play.fill',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 export type IconWeight = 'regular' | 'medium' | 'semibold' | 'bold';

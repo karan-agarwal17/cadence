@@ -3,9 +3,10 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import type { Workout } from '@/lib/db/repo';
 import { formatValue, fullDate, relativeDay } from '@/lib/format';
-import { Icon, Touchable, TypeDot } from '@/ui/primitives';
+import { Glyph } from '@/ui/icon';
+import { Icon, Touchable } from '@/ui/primitives';
 import { Text } from '@/ui/text';
-import { radius, space, useColors, workoutColors } from '@/ui/theme';
+import { radius, space, useColors, workoutColors, workoutIcons } from '@/ui/theme';
 import { headlinePace, runnaEstimate, SessionShape, TintedSurface } from './shape';
 
 export function distanceText(w: Pick<Workout, 'distanceValue' | 'distanceUnit'>): string {
@@ -43,7 +44,7 @@ export function WorkoutHero({ workout }: { workout: Workout }) {
               </Text>
             </View>
             <View style={styles.row}>
-              <TypeDot type={workout.type} />
+              <Glyph name={workoutIcons[workout.type]} size={14} color={workoutColors[workout.type]} weight="semibold" />
               <Text variant="label" tone="muted">
                 {WORKOUT_TYPE_LABELS[workout.type]}
               </Text>

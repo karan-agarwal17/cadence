@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   TextInput,
@@ -20,10 +19,11 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { WorkoutType } from '@cadence/core';
 import { WORKOUT_TYPE_LABELS } from '@cadence/core';
+import { useCollapsingHeader, useLargeTitleStyle } from './collapsing';
 import { Glyph } from './icon';
 import type { IconName, IconWeight } from './icon-names';
 import { Text } from './text';
-import { fonts, radius, space, useColors, workoutColors } from './theme';
+import { fonts, radius, space, useColors, workoutColors, workoutIcons } from './theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -142,7 +142,7 @@ export function TypeBadge({ type }: { type: WorkoutType | null }) {
   const c = useColors();
   return (
     <View style={[styles.badge, { borderColor: c.border, backgroundColor: c.surfaceRaised }]}>
-      <TypeDot type={type} size={6} />
+      {type ? <Glyph name={workoutIcons[type]} size={12} color={workoutColors[type]} weight="semibold" /> : <TypeDot type={type} size={6} />}
       <Text variant="caption" tone={type ? 'muted' : 'danger'} style={{ fontFamily: fonts.medium }}>
         {type ? WORKOUT_TYPE_LABELS[type] : 'Unknown type'}
       </Text>
@@ -192,16 +192,18 @@ export function Screen({
 } & Omit<ScrollViewProps, 'refreshControl' | 'contentContainerStyle'>) {
   const c = useColors();
   const insets = useInsets();
+  const { onScroll, overlay, scrollY } = useCollapsingHeader(title?.trim() ?? '');
+  const titleStyle = useLargeTitleStyle(scrollY);
   const header = title ? (
     <View style={styles.header}>
-      <View style={{ flex: 1, gap: space.xs }}>
+      <Animated.View style={[{ flex: 1, gap: space.xs }, titleStyle]}>
         <Text variant="display">{title}</Text>
         {subtitle ? (
           <Text variant="body" tone="muted">
             {subtitle}
           </Text>
         ) : null}
-      </View>
+      </Animated.View>
       {right}
     </View>
   ) : null;
@@ -215,17 +217,22 @@ export function Screen({
     );
   }
   return (
-    <ScrollView
-      {...scrollProps}
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={[{ paddingTop, paddingBottom: insets.bottom + 120, paddingHorizontal: space.lg }, contentStyle]}
-      contentInsetAdjustmentBehavior="never"
-      refreshControl={refreshControl}
-      keyboardShouldPersistTaps="handled"
-    >
-      {header}
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <Animated.ScrollView
+        {...scrollProps}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentContainerStyle={[{ paddingTop, paddingBottom: insets.bottom + 120, paddingHorizontal: space.lg }, contentStyle]}
+        contentInsetAdjustmentBehavior="never"
+        refreshControl={refreshControl}
+        keyboardShouldPersistTaps="handled"
+      >
+        {header}
+        {children}
+      </Animated.ScrollView>
+      {title?.trim() && edges === 'top' ? overlay : null}
+    </View>
   );
 }
 

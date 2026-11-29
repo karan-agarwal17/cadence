@@ -34,6 +34,9 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const b = (await error.context.json().catch(() => null)) as { error?: string; message?: string } | null;
+      if (error.context.status === 404 && !b?.error) {
+        throw new StravaError('Strava isn’t set up on the server yet. Deploy the strava function (pnpm functions:deploy).', 'not_deployed');
+      }
       throw new StravaError(b?.message ?? 'Strava isn’t available right now.', b?.error ?? 'error');
     }
     throw new StravaError('You’re offline. Strava will sync when you’re back online.', 'offline');

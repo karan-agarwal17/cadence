@@ -167,7 +167,10 @@ export class SyncEngine {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const offline = /network|fetch|timed out|offline/i.test(message);
-      this.set({ phase: offline ? 'offline' : 'error', error: offline ? null : message });
+      // The app was updated before the cloud database was: say so plainly.
+      const outdated = /column .* does not exist|relation .* does not exist|schema cache/i.test(message);
+      const shown = outdated ? 'The cloud database needs an update. Run `supabase db push`; your data is safe on this device until then.' : message;
+      this.set({ phase: offline ? 'offline' : 'error', error: offline ? null : shown });
     }
   }
 

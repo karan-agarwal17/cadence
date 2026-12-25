@@ -84,7 +84,8 @@ CI runs all of these on every push.
 ```bash
 pnpm install
 pnpm test
-pnpm --filter @cadence/mobile test:e2e   # needs Playwright with Chromium
+pnpm --filter @cadence/mobile exec playwright install chromium
+pnpm --filter @cadence/mobile test:e2e
 ```
 
 ## Run it yourself

@@ -149,6 +149,10 @@ async function step(name, fn) {
   await new Promise((r) => setTimeout(r, 600));
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 15'], colorScheme: 'dark' });
+  // The sample plan has fixed dates, so pin "today" to three weeks before week 1.
+  // Without this the Plan tab opens on a different week depending on the real date.
+  const today = new Date('2026-11-24T09:00:00Z');
+  await ctx.clock.setSystemTime(today);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -355,6 +359,7 @@ async function step(name, fn) {
         screen: { width: 393, height: 852 },
         colorScheme: 'dark',
       });
+      await homeCtx.clock.setSystemTime(today);
       await homeCtx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
       await homeCtx.route(`${SB}/**`, handle);
       const home = await homeCtx.newPage();
